@@ -1,6 +1,10 @@
 # Rent app
 
-Landlord app at `/admin`; tenants log in at `/` with their phone number and PIN to see their own balance and statement. Python standard library only — no packages to install.
+Landlord app at `/admin`; tenants log in at `/` with their phone number and PIN. Python standard library only — no packages to install.
+
+**Tenant pages:** Home (amount due and status, how to pay, this month's bill with meter readings, water/electricity use, latest receipts, landlord notices), Bills (every month, printable bill slip), Receipts (printable receipt slips), Repairs (report a problem with a photo and follow its progress) and Me (tenancy details, documents, call/WhatsApp the landlord). Tenants only ever see their own account.
+
+**Landlord app extras:** Notices (shown to all tenants until an end date, optional WhatsApp send) and Repairs (mark in progress or fixed, add notes the tenant sees, record the cost as an expense).
 
 ## Homedroid deployment settings
 
