@@ -3,6 +3,7 @@
 import json,os,re,time,secrets,hashlib,hmac,threading,shutil,datetime,html,base64
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import parse_qs,quote
+import urllib.request,urllib.error
 ROOT=os.path.dirname(os.path.abspath(__file__));PORT=int(os.environ.get('PORT') or 8910)
 # Records live in RENT_DATA when it is set (e.g. ~/rentapp-data), so updating or redeploying the app never touches them.
 DATA=os.path.abspath(os.path.expanduser(os.environ.get('RENT_DATA') or ROOT+'/data'))
@@ -135,7 +136,7 @@ def pins_page():
         msg=quote(f"Hello {t['name'].split()[0]}, see your rent account at {HOST[0]} (on our Wi-Fi). Login with this phone number and PIN {PINS[tid]}")
         out+=f"<tr><td>{E(t['name'])}<br>{E(t.get('phone'))}<td><b>{PINS[tid]}</b><td><a href='https://wa.me/254{p9(t.get('phone'))}?text={msg}'>Send</a><td><form method=post action=/admin/reset><input type=hidden name=id value='{E(tid)}'><button>New</button></form>"
     save('pins.json',PINS)
-    return page(f"<h2>Tenant PINs</h2><p><a href=/admin>Back to app</a></p><table>{out}</table>")
+    return page(f"<h2>Tenant PINs</h2><p><a href=/admin>Back to app</a></p><table>{out}</table>")+mp_admin()
 HOST=['']
 # ---- tenant portal: look ----
 TCSS="""
@@ -221,7 +222,26 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--mute);margin:10
 .slip .b{font-weight:800}.slip .xl{font-size:18px}.slip .sm{font-size:12px;color:#444}
 .stamp{display:inline-block;flex:none;border:3px solid;border-radius:10px;padding:2px 10px;font:900 19px/1.25 system-ui,sans-serif;letter-spacing:.08em;transform:rotate(-10deg);opacity:.88;background:transparent!important;white-space:nowrap}
 .stamp.ok{color:#0f7a4c;border-color:#0f7a4c}.stamp.warn{color:#b86e00;border-color:#b86e00}.stamp.bad{color:#c0262d;border-color:#c0262d}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+:root{--ping:rgba(15,122,76,.32)}@media (prefers-color-scheme:dark){:root{--ping:rgba(47,174,118,.32)}}
+.stkhead{display:flex;gap:12px;align-items:flex-start;margin-bottom:2px}
+.two{display:grid;grid-template-columns:1fr 1.3fr;gap:10px}
+@media (max-width:340px){.two{grid-template-columns:1fr}}
+.or{display:flex;align-items:center;gap:10px;margin:18px 0 12px;color:var(--mute);font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.stkst{text-align:center;padding:6px 2px 2px}
+.stkst h3{margin:0 0 4px;font-size:19px;font-weight:800}
+.stkst .sub{font-size:14px}
+.ring{width:78px;height:78px;margin:4px auto 12px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.ring.wait{background:var(--soft);color:var(--pri);animation:ping 1.8s ease-out infinite}
+.ring.ok{background:var(--pri);color:var(--on-pri);animation:pop .5s cubic-bezier(.2,1.5,.4,1) both}
+.ring.bad{background:var(--red-bg);color:var(--red);animation:pop .4s both}
+.ring.warn{background:var(--amber-bg);color:var(--amber);animation:pop .4s both}
+.ring.ok path{stroke-dasharray:30;stroke-dashoffset:30;animation:draw .45s .3s ease-out forwards}
+@keyframes ping{0%{box-shadow:0 0 0 0 var(--ping)}80%,100%{box-shadow:0 0 0 22px transparent}}
+@keyframes pop{from{transform:scale(.5);opacity:0}to{transform:none;opacity:1}}
+@keyframes draw{to{stroke-dashoffset:0}}
+.stkst .t{font-variant-numeric:tabular-nums;font-weight:800;color:var(--pri);font-size:14px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.ring.ok path{stroke-dashoffset:0}}
 @media print{.top,.tabs,.noprint{display:none!important}body{background:#fff;padding:0}main{margin:0}.slip{filter:none;margin:0 auto}}
 """
 TJS="""<script>(()=>{const toast=m=>{let e=document.querySelector('.toast');if(!e){e=document.createElement('div');e.className='toast';e.setAttribute('role','status');document.body.appendChild(e)}e.textContent=m;clearTimeout(e._t);e._t=setTimeout(()=>e.remove(),2400)};window.toast=toast;
@@ -244,7 +264,7 @@ ICON={'home':'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"
 'phone':'<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>',
 'wallet':'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',
 'camera':'<path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/>',
-'check':'<path d="M20 6 9 17l-5-5"/>',
+'check':'<path d="M20 6 9 17l-5-5"/>','x':'<path d="M6 6l12 12M18 6 6 18"/>','send':'<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
 'clock':'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 'logout':'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
 'print':'<path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
@@ -308,18 +328,51 @@ def greet():
     h=now().hour;return 'Good morning' if h<12 else 'Good afternoon' if h<17 else 'Good evening'
 def grace():
     g=ST().get('penaltyGrace');return int(num(g)) if g not in(None,'') else 5
-def pay_card(t):
-    s=ST();name=s.get('payName') or '';no=s.get('payNo') or ''
-    if not(name or no):return ''
-    k=name.lower();unit=unit_label(t)
-    if 'pochi' in k:steps=['M-PESA','Lipa na M-PESA','Pochi la Biashara','Enter '+no,'Amount & PIN']
-    elif 'till' in k or 'buy goods' in k:steps=['M-PESA','Lipa na M-PESA','Buy Goods','Till '+no,'Amount & PIN']
-    elif 'paybill' in k or 'pay bill' in k:steps=['M-PESA','Lipa na M-PESA','Pay Bill','Business '+no,'Account '+unit,'Amount & PIN']
-    elif 'bank' in k:steps=[]
-    else:steps=['M-PESA','Send Money','Enter '+no,'Amount & PIN']
-    flow=('<div class="flow" aria-label="Steps">'+'<i>›</i>'.join('<span>'+E(x)+'</span>' for x in steps)+'</div>') if steps and no else ''
-    box='<div class="paybox"><div><div class="sub">'+E(name)+'</div><div class="no">'+E(no)+'</div></div>'+(('<button class="btn" type="button" data-copy="'+E(no)+'">'+ico('copy',18)+'Copy</button>') if no else '')+'</div>'
-    return card(ico('wallet')+'How to pay',box+flow+'<div class="sub" style="margin-top:10px">Pay from your registered phone number so the payment is matched to your house.</div>')
+def pay_card(t,due=0):
+    s=ST();name=s.get('payName') or '';no=s.get('payNo') or '';stk=mp_on()
+    if not(name or no or stk):return ''
+    k=name.lower();unit=unit_label(t);manual=''
+    if name or no:
+        if 'pochi' in k:steps=['M-PESA','Lipa na M-PESA','Pochi la Biashara','Enter '+no,'Amount & PIN']
+        elif 'till' in k or 'buy goods' in k:steps=['M-PESA','Lipa na M-PESA','Buy Goods','Till '+no,'Amount & PIN']
+        elif 'paybill' in k or 'pay bill' in k:steps=['M-PESA','Lipa na M-PESA','Pay Bill','Business '+no,'Account '+unit,'Amount & PIN']
+        elif 'bank' in k:steps=[]
+        else:steps=['M-PESA','Send Money','Enter '+no,'Amount & PIN']
+        flow=('<div class="flow" aria-label="Steps">'+'<i>›</i>'.join('<span>'+E(x)+'</span>' for x in steps)+'</div>') if steps and no else ''
+        box='<div class="paybox"><div><div class="sub">'+E(name)+'</div><div class="no">'+E(no)+'</div></div>'+(('<button class="btn" type="button" data-copy="'+E(no)+'">'+ico('copy',18)+'Copy</button>') if no else '')+'</div>'
+        manual=box+flow+'<div class="sub" style="margin-top:10px">Pay from your registered phone number so the payment is matched to your house.</div>'
+    if not stk:return card(ico('wallet')+'How to pay',manual)
+    amt=str(int(-(-due//1))) if due>0 else ''
+    form=('<form id="stk" novalidate><div class="stkhead"><span class="ic ok">'+ico('phone',20)+'</span><div><div style="font-weight:800">Pay with an M-Pesa prompt</div>'
+          '<div class="sub">We send a pop-up to the phone. Enter your M&#8209;Pesa PIN there and you are done.</div></div></div>'
+          '<div class="two"><div><label class="f" for="stk_amt">Amount (KES)</label><input id="stk_amt" type="text" inputmode="numeric" autocomplete="off" maxlength="9" value="'+amt+'" placeholder="e.g. 5000"></div>'
+          '<div><label class="f" for="stk_tel">M-Pesa number</label><input id="stk_tel" type="tel" autocomplete="tel" maxlength="16" value="'+E(tel_show(msisdn(t.get('phone'))) or t.get('phone') or '')+'" placeholder="07XX XXX XXX"></div></div>'
+          '<button class="btn full" type="submit" style="margin-top:12px">'+ico('send',18)+'<span>Send M-Pesa prompt</span></button></form>'
+          '<div id="stk_st" class="stkst" role="status" aria-live="polite" hidden></div>')
+    js=STKJS.replace('__ICO__',json.dumps({'wait':ico('phone',34),'ok':ico('check',38),'bad':ico('x',34),'warn':ico('clock',34)})).replace('__WAIT__',str(MP_WAIT+40))
+    return card(ico('wallet')+'Pay rent',form+('<div class="or"><span>or pay yourself</span></div>'+manual if manual else ''))+js
+STKJS=r"""<script>(()=>{const f=document.getElementById('stk');if(!f)return;const st=document.getElementById('stk_st'),b=f.querySelector('button'),lbl=b.innerHTML,ICO=__ICO__;
+const fmt=n=>Number(n).toLocaleString('en-KE'),esc=x=>String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const view=(tone,title,text,btns)=>{st.innerHTML='<div class="ring '+tone+'">'+ICO[tone]+'</div><h3>'+title+'</h3><div class="sub">'+text+'</div>'+(btns?'<div class="btns" style="margin-top:16px">'+btns+'</div>':'');st.hidden=false;f.hidden=true};
+const reset=()=>{st.hidden=true;f.hidden=false;b.disabled=false;b.innerHTML=lbl};
+st.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(!a)return;if(a.dataset.act==='again')reset();else location.reload()});
+f.addEventListener('submit',async ev=>{ev.preventDefault();const amount=document.getElementById('stk_amt').value.replace(/[\s,]/g,''),phone=document.getElementById('stk_tel').value.trim();
+if(!/^\d+$/.test(amount)||+amount<1){toast('Enter the amount in whole shillings');return}
+if(phone.replace(/\D/g,'').length<9){toast('Enter the M-Pesa number');return}
+b.disabled=true;b.textContent='Sending…';let j;
+try{const r=await fetch('/t/pay',{method:'POST',headers:{'Content-Type':'application/json','X-T':'1'},body:JSON.stringify({amount,phone})});j=await r.json()}catch(e){j={error:'No connection. Are you on the house Wi-Fi?'}}
+if(!j.id){toast(j.error||'Could not send. Try again.');reset();return}
+wait(j.id,+amount)});
+const wait=(id,amount)=>{const t0=Date.now();
+view('wait','Check your phone','Enter your M-Pesa PIN on the pop-up to pay <b>KES '+fmt(amount)+'</b>.<div class="t" id="stk_t" style="margin-top:10px">Waiting for M-Pesa… 0:00</div><div style="margin-top:6px;font-size:12.5px">No pop-up? Make sure the phone is on and unlocked.</div>');
+const tick=setInterval(()=>{const el=document.getElementById('stk_t');if(!el)return;const s=Math.floor((Date.now()-t0)/1000);el.textContent='Waiting for M-Pesa… '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},1000);
+const end=(...a)=>{clearInterval(tick);view(...a)};
+const poll=async()=>{let j={};try{const r=await fetch('/t/pay/'+id,{cache:'no-store'});j=await r.json()}catch(e){}
+if(j.st==='paid')return end('ok','Payment received','KES '+fmt(j.amount||amount)+(j.rno?' · Receipt '+esc(j.rno):'')+'<br>Thank you!',(j.receipt?'<a class="btn" href="'+esc(j.receipt)+'">View receipt</a>':'')+'<button class="btn ghost" type="button" data-act="done">Done</button>');
+if(j.st==='failed'||j.st==='error')return end('bad','Not paid',esc(j.msg||'The payment did not go through.'),'<button class="btn" type="button" data-act="again">Try again</button>');
+if(j.st==='unknown'||Date.now()-t0>__WAIT__*1000)return end('warn','Not confirmed yet',esc(j.msg||'Check your M-Pesa messages. If the money left your M-Pesa, it will show here once your landlord records it.'),'<button class="btn ghost" type="button" data-act="done">OK</button>');
+setTimeout(poll,3000)};
+setTimeout(poll,4000)};})();</script>"""
 def usage_card(t,cur):
     uid=t.get('unitId');mi=(t.get('moveIn') or '')[:7];ms=[];m=cur
     for _ in range(6):
@@ -363,7 +416,7 @@ def t_home(tid):
            '<div class="flow" style="margin:0 0 12px"><span>Chrome ⋮ menu</span><i>›</i><span>Add to Home screen</span><i>›</i><span>Add</span></div>'
            '<button class="btn ghost full" type="button" onclick="try{localStorage.setItem(\'a2hs\',\'1\')}catch(e){}this.closest(\'section\').hidden=true">Done</button></section>'
            '<script>(()=>{let d=false;try{d=localStorage.getItem("a2hs")==="1"}catch(e){}if(!d&&!matchMedia("(display-mode: standalone)").matches)document.getElementById("a2hs").hidden=false})()</script>')
-    body+=pay_card(t)
+    body+=pay_card(t,due)
     lab,amount=due_label(b)
     lines=bill_lines(b) or '<div class="empty">No charges yet this month.</div>'
     body+=card(ico('bill')+E(ml(cur))+' bill<a class="more" href="/bill/'+cur+'">Full bill ›</a>',lines+'<div class="li tot"><div class="grow">'+lab+'</div><b>'+amount+'</b></div>')
@@ -500,6 +553,122 @@ const caps={db,user:{canEdit:async()=>true},downloads:{save:async({filename,data
 assets:{upload:async(b,{type})=>api('POST','/api/upload',b,type),delete:async i=>api('DELETE','/api/file/'+i)}};
 window.claude={use:async n=>caps[n]};
 addEventListener('DOMContentLoaded',()=>document.body.insertAdjacentHTML('beforeend','<a href=/admin/pins style="position:fixed;right:8px;top:64px;z-index:4;font-size:12px">Tenant PINs</a>'))})();</script>"""
+# ---- M-Pesa prompt (STK push) to the landlord's till ----
+# Switched on by environment variables in the deployment (never kept in the repo):
+#   MPESA_KEY, MPESA_SECRET  consumer key and secret of the live Daraja app
+#   MPESA_PASSKEY            Lipa na M-Pesa Online passkey that Safaricom sends after going live
+#   MPESA_SHORTCODE          store number (head office number) of the Buy Goods till; for a Paybill, the paybill number
+#   MPESA_TILL               the till number tenants pay to (leave out for a Paybill)
+#   MPESA_ENV=sandbox        optional: test against Safaricom's sandbox
+#   MPESA_CALLBACK_URL       optional: public https address of this app (e.g. a Cloudflare Tunnel hostname) so
+#                            receipts get the M-Pesa code at once. Without it, payments are confirmed by asking Safaricom.
+MP={k:(os.environ.get('MPESA_'+k) or '').strip() for k in('KEY','SECRET','PASSKEY','SHORTCODE','TILL','ENV','CALLBACK_URL','BASE','WAIT')}
+MP_NEED=('KEY','SECRET','PASSKEY','SHORTCODE')
+def mp_on():return all(MP[k] for k in MP_NEED)
+MP_BASE=(MP['BASE'] or ('https://sandbox.safaricom.co.ke' if MP['ENV'].lower()=='sandbox' else 'https://api.safaricom.co.ke')).rstrip('/')
+MP_WAIT=int(num(MP['WAIT']) or 150)  # seconds to keep checking one prompt
+MP_CB_FALLBACK='https://medsuite.co.ke/rent/cb'  # Safaricom needs some https address; its reply there is not used
+MP_TOKEN=['',0.0];MP_STATE={'ok':None,'msg':''};STK=load('stk.json',{})
+MP_MSG={'1':'There is not enough money in that M-Pesa account for this amount.','1032':'The prompt was cancelled on the phone.',
+    '1037':'The phone did not answer in time. Make sure it is on and unlocked, then try again.','1019':'The prompt expired before it was answered. Try again.',
+    '2001':'The M-Pesa PIN was wrong. Try again.','1001':'Another M-Pesa request is open on that phone. Finish it, then try again.',
+    '1025':'M-Pesa could not send the prompt. Try again.','9999':'M-Pesa could not send the prompt. Try again.'}
+def msisdn(x):
+    d=re.sub(r'\D','',str(x or ''))
+    if d.startswith('254'):d=d[3:]
+    elif d.startswith('0'):d=d[1:]
+    return '254'+d if re.fullmatch(r'[17]\d{8}',d) else ''
+def tel_show(m):m=str(m or '');return '0%s %s %s'%(m[3:6],m[6:9],m[9:]) if len(m)==12 and m.startswith('254') else m
+def mp_cb_token():return hashlib.sha256(('cb:'+MP['PASSKEY']).encode()).hexdigest()[:32]
+def mp_callback():
+    base=MP['CALLBACK_URL'].rstrip('/');return base+'/pay/cb/'+mp_cb_token() if base else MP_CB_FALLBACK
+def mp_http(path,body=None,auth=None):
+    if auth is None:auth='Bearer '+mp_token()
+    data=None if body is None else json.dumps(body).encode()
+    req=urllib.request.Request(MP_BASE+path,data=data,headers={'Authorization':auth,**({'Content-Type':'application/json'} if data else {})})
+    try:
+        with urllib.request.urlopen(req,timeout=30) as r:raw,code=r.read(),r.status
+    except urllib.error.HTTPError as x:raw,code=x.read(),x.code
+    try:return code,json.loads(raw or b'{}')
+    except ValueError:return code,{'errorMessage':'Unexpected reply from Safaricom (HTTP %s)'%code}
+def mp_token():
+    if MP_TOKEN[0] and MP_TOKEN[1]>time.time():return MP_TOKEN[0]
+    code,r=mp_http('/oauth/v1/generate?grant_type=client_credentials',auth='Basic '+base64.b64encode((MP['KEY']+':'+MP['SECRET']).encode()).decode())
+    if code!=200 or not r.get('access_token'):raise RuntimeError(r.get('errorMessage') or 'Safaricom did not accept MPESA_KEY / MPESA_SECRET (HTTP %s)'%code)
+    MP_TOKEN[:]=[r['access_token'],time.time()+int(num(r.get('expires_in')) or 3599)-120];return MP_TOKEN[0]
+def mp_pw():
+    ts=now().strftime('%Y%m%d%H%M%S');return base64.b64encode((MP['SHORTCODE']+MP['PASSKEY']+ts).encode()).decode(),ts
+def mp_push(tid,amount,phone):
+    unit=re.sub(r'[^A-Za-z0-9 ]','',unit_label(DB['tenants'][tid]))[:12].strip() or 'Rent';pw,ts=mp_pw();till=MP['TILL']
+    code,r=mp_http('/mpesa/stkpush/v1/processrequest',{'BusinessShortCode':MP['SHORTCODE'],'Password':pw,'Timestamp':ts,
+        'TransactionType':'CustomerBuyGoodsOnline' if till else 'CustomerPayBillOnline','Amount':amount,'PartyA':phone,'PartyB':till or MP['SHORTCODE'],
+        'PhoneNumber':phone,'CallBackURL':mp_callback(),'AccountReference':unit,'TransactionDesc':('Rent '+unit)[:13]})
+    if code==200 and str(r.get('ResponseCode'))=='0' and r.get('CheckoutRequestID'):return r
+    if code==401:MP_TOKEN[1]=0
+    raise RuntimeError(r.get('errorMessage') or r.get('ResponseDescription') or 'HTTP %s'%code)
+def mp_query(cid):
+    pw,ts=mp_pw();return mp_http('/mpesa/stkpushquery/v1/query',{'BusinessShortCode':MP['SHORTCODE'],'Password':pw,'Timestamp':ts,'CheckoutRequestID':cid})
+def mp_save():
+    cut=time.time()-14*86400
+    for k in[k for k,e in STK.items() if e.get('ts',0)<cut]:STK.pop(k,None)
+    save('stk.json',STK)
+def mp_paid(k,code=''):
+    """Record a confirmed prompt as a payment once; a later M-Pesa code is added to the same payment."""
+    e=STK[k];code=code or e.get('code','');p=DB['payments'].get(e.get('pid') or '')
+    if p is not None:
+        if code and not p.get('ref'):p['ref']=code;commit()
+        e.update(st='paid',msg='');return
+    same=next((pid for pid,q in DB['payments'].items() if code and q.get('ref')==code),None)
+    if same:e.update(st='paid',pid=same,msg='');return
+    pid='stk'+secrets.token_hex(5);rn=max([int(num(q.get('rno'))) for q in DB['payments'].values()]+[0])+1
+    DB['payments'][pid]={'rno':rn,'forWhat':'Rent','tenantId':e['tid'],'amount':e['amount'],'date':str(datetime.datetime.fromtimestamp(e['ts'],TZ).date()),
+        'method':'M-Pesa','ref':code,'receivedBy':'','note':'Paid with the M-Pesa prompt from '+tel_show(e['phone']),'via':'stk','payPhone':e['phone'],
+        'checkout':e.get('cid',''),'created':int(time.time()*1000)}
+    e.update(st='paid',pid=pid,msg='');commit()
+def mp_check(k):
+    try:code,r=mp_query(STK[k]['cid'])
+    except Exception as x:code,r=0,{'errorMessage':str(x)}
+    rc=str(r.get('ResultCode','')).strip();desc=str(r.get('ResultDesc') or '')
+    if code==401 or 'token' in str(r.get('errorMessage','')).lower():MP_TOKEN[1]=0
+    with LOCK:
+        e=STK.get(k)
+        if not e or e.get('st')!='sent':return
+        if rc=='0':mp_paid(k)
+        elif rc and rc!='4999' and 'under processing' not in desc.lower():e.update(st='failed',msg=MP_MSG.get(rc) or desc or 'The payment did not go through.')
+        elif time.time()-e['ts']>MP_WAIT:e.update(st='unknown',msg='M-Pesa has not confirmed this payment yet. If the money left your M-Pesa, it will show here once your landlord records it.')
+        else:e['next']=time.time()+5
+        mp_save()
+def mp_loop():
+    while True:
+        time.sleep(2)
+        try:
+            with LOCK:
+                for e in STK.values():
+                    if e.get('st')=='sending' and time.time()-e['ts']>120:e.update(st='error',msg='No reply from Safaricom')
+                due=[k for k,e in STK.items() if e.get('st')=='sent' and e.get('next',0)<=time.time()]
+            for k in due:mp_check(k)
+        except Exception as x:print('M-Pesa check error:',x,flush=True)
+def mp_hello():
+    miss=[k for k in MP_NEED if not MP[k]]
+    if miss:
+        if len(miss)<len(MP_NEED):MP_STATE.update(ok=False,msg='Missing '+', '.join('MPESA_'+k for k in miss));print('M-Pesa prompt is off:',MP_STATE['msg'],flush=True)
+        return
+    try:
+        mp_token();MP_STATE.update(ok=True,msg='')
+        print('M-Pesa prompt is on: %s %s (%s).'%('Buy Goods till' if MP['TILL'] else 'Paybill',MP['TILL'] or MP['SHORTCODE'],'sandbox' if 'sandbox' in MP_BASE else 'live'),flush=True)
+    except Exception as x:MP_STATE.update(ok=False,msg=str(x));print('M-Pesa prompt problem:',x,flush=True)
+def mp_admin():
+    if mp_on():
+        h='<p>✅ <b>M-Pesa prompt is on</b>: %s %s%s. Tenants see “Pay with an M-Pesa prompt” on their Home page.</p>'%('Buy Goods till' if MP['TILL'] else 'Paybill',E(MP['TILL'] or MP['SHORTCODE']),' (sandbox test)' if 'sandbox' in MP_BASE else '')
+        if MP_STATE['ok'] is False:h+='<p>⚠️ Could not connect to Safaricom: '+E(MP_STATE['msg'])+'</p>'
+    else:h='<p>M-Pesa prompt is off. '+(E(MP_STATE['msg'])+'.' if MP_STATE['msg'] else 'Add the MPESA_ settings to the deployment to switch it on.')+'</p>'
+    rows=''
+    for k,e in sorted(STK.items(),key=lambda x:-x[1].get('ts',0))[:15]:
+        t=DB['tenants'].get(e.get('tid'),{});p=DB['payments'].get(e.get('pid') or '');st=e.get('st')
+        lab={'paid':'Paid'+(' · '+rno(p) if p else ''),'failed':'Not paid','error':'Not sent','unknown':'Not confirmed','sent':'Waiting','sending':'Sending'}.get(st,st)
+        why=('<br><small>'+E(e.get('msg'))+'</small>') if st in('failed','unknown','error') and e.get('msg') else ''
+        rows+='<tr><td>%s<td>%s<br>%s<td class=n>%s<td>%s%s</tr>'%(datetime.datetime.fromtimestamp(e['ts'],TZ).strftime('%d %b %H:%M'),E(t.get('name','?')),E(tel_show(e.get('phone'))),money(e.get('amount',0)),E(lab),why)
+    return h+('<h3>Recent M-Pesa prompts</h3><table><tr><th>When<th>Tenant<th class=n>KES<th>Result</tr>'+rows+'</table>' if rows else '')
 class H(BaseHTTPRequestHandler):
     def send(s,body,code=200,type='text/html; charset=utf-8',hdr={}):
         b=body if isinstance(body,bytes) else body.encode()
@@ -515,11 +684,13 @@ class H(BaseHTTPRequestHandler):
         sid=secrets.token_urlsafe(32);SESS[sid]=(who,time.time()+43200)
         sec='; Secure' if s.headers.get('X-Forwarded-Proto')=='https' else ''
         s.go(to,f'sid={sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200{sec}')
+    def tunnel(s):return bool(s.headers.get('Cf-Connecting-Ip') or s.headers.get('Cf-Ray'))  # came in through Cloudflare, not the house Wi-Fi
     def body(s):
         n=int(s.headers.get('Content-Length') or 0)
         if n>15_000_000:raise ValueError('too large')
         return s.rfile.read(n)
     def do_GET(s):
+        if s.tunnel():return s.send('Not found',404)  # from the internet only the M-Pesa confirmation is accepted
         u=s.who();p=s.path.split('?')[0];HOST[0]=("https" if s.headers.get("X-Forwarded-Proto")=="https" else "http")+"://"+s.headers.get("Host","")
         with LOCK:
             tenant=u in DB['tenants']
@@ -527,6 +698,13 @@ class H(BaseHTTPRequestHandler):
             if p in('/icon-192.png','/icon-512.png','/apple-touch-icon.png') and os.path.exists(ROOT+p):
                 return s.send(open(ROOT+p,'rb').read(),type='image/png',hdr={'Cache-Control':'public, max-age=86400'})
             if p=='/':return s.send(t_home(u) if tenant else tenant_login())
+            m=re.fullmatch(r'/t/pay/(\w+)',p)
+            if m:
+                if not tenant:return s.js({'error':'Please log in again'},401)
+                e=STK.get(m[1])
+                if not e or e.get('tid')!=u:return s.js({},404)
+                pay=DB['payments'].get(e.get('pid') or '')
+                return s.js({'st':e.get('st'),'msg':e.get('msg',''),'amount':e.get('amount'),'receipt':'/receipt/'+e['pid'] if pay else '','rno':rno(pay) if pay else ''})
             if p=='/logout':
                 return s.go('/','sid=; Path=/; Max-Age=0')
             if p in('/bills','/receipts','/repairs','/me') or re.match(r'/(bill|receipt|t/file)/',p):
@@ -578,8 +756,49 @@ class H(BaseHTTPRequestHandler):
             DB['requests']['q'+secrets.token_hex(6)]={'tenantId':u,'unitId':t.get('unitId',''),'cat':cat,'text':text,'photo':pid,'status':'open','date':str(today()),'created':at,'ts':time.time(),'updates':[{'at':at,'status':'open','note':'Reported'}]}
             commit()
         return s.js({'ok':True})
+    def tenant_pay(s,u,raw):
+        if u not in DB['tenants']:return s.js({'error':'Please log in again'},401)
+        if s.headers.get('X-T')!='1':return s.js({},403)
+        if not mp_on():return s.js({'error':'Paying from here is not switched on. Use the steps below.'},400)
+        try:f=json.loads(raw or b'{}')
+        except ValueError:return s.js({'error':'Something went wrong — try again'},400)
+        phone=msisdn(f.get('phone'));a=num(f.get('amount'))
+        if not phone:return s.js({'error':'Enter an M-Pesa number like 0712 345 678'},400)
+        if a!=int(a) or not 1<=a<=250000:return s.js({'error':'Enter whole shillings, from 1 to 250,000'},400)
+        with LOCK:
+            mine=[e for e in STK.values() if e.get('tid')==u]
+            if any(e.get('st') in('sending','sent') and time.time()-e['ts']<60 for e in mine):return s.js({'error':'A prompt was just sent. Answer it on the phone, or try again in a minute.'},409)
+            if len([e for e in mine if time.time()-e['ts']<3600])>=5:return s.js({'error':'Too many prompts in the last hour. Wait a while, or pay using the steps below.'},429)
+            k=secrets.token_hex(8);STK[k]={'tid':u,'amount':int(a),'phone':phone,'ts':time.time(),'st':'sending'};mp_save()
+        try:r=mp_push(u,int(a),phone);err=''
+        except OSError as x:r=None;err='net';print('M-Pesa prompt could not reach Safaricom:',x,flush=True)
+        except Exception as x:r=None;err=str(x)[:300];print('M-Pesa prompt refused:',err,flush=True)
+        with LOCK:
+            e=STK[k]
+            if r:e.update(st='sent',cid=r['CheckoutRequestID'],next=time.time()+8);mp_save();return s.js({'id':k})
+            e.update(st='error',msg='Could not reach Safaricom' if err=='net' else err);mp_save()
+        if err=='net':return s.js({'error':'Could not reach M-Pesa just now. Try again in a minute, or pay using the steps below.'},502)
+        if re.search('phone|partya|msisdn',err,re.I):return s.js({'error':'That number cannot get M-Pesa prompts. Check it and try again.'},400)
+        return s.js({'error':'M-Pesa did not accept the request. Try again later, or pay using the steps below.'},502)
+    def mp_cb(s,raw):
+        """Safaricom's result for a prompt (only when MPESA_CALLBACK_URL is set). Adds the M-Pesa code to the receipt."""
+        try:
+            cb=json.loads(raw)['Body']['stkCallback'];items={i.get('Name'):i.get('Value') for i in(cb.get('CallbackMetadata') or {}).get('Item',[]) if isinstance(i,dict)}
+        except(ValueError,KeyError,TypeError,AttributeError):return s.js({'ResultCode':0,'ResultDesc':'Accepted'})
+        with LOCK:
+            k=next((k for k,e in STK.items() if cb.get('CheckoutRequestID') and e.get('cid')==cb.get('CheckoutRequestID')),None)
+            if k:
+                e=STK[k];rc=str(cb.get('ResultCode'));code=str(items.get('MpesaReceiptNumber') or '').upper()
+                if rc=='0' and re.fullmatch(r'[A-Z0-9]{8,12}',code) and int(num(items.get('Amount')))==e['amount']:e['code']=code;mp_paid(k,code)
+                elif rc!='0' and e.get('st')=='sent':e.update(st='failed',msg=MP_MSG.get(rc) or str(cb.get('ResultDesc') or 'The payment did not go through.'))
+                mp_save()
+        return s.js({'ResultCode':0,'ResultDesc':'Accepted'})
     def write(s,method):
         u=s.who();p=s.path;raw=s.body();ip=s.headers.get('CF-Connecting-IP') or s.client_address[0]
+        m=re.fullmatch(r'/pay/cb/(\w+)',p)
+        if m and method=='POST' and mp_on() and hmac.compare_digest(m[1],mp_cb_token()):return s.mp_cb(raw)
+        if m:return s.send('Not found',404)
+        if s.tunnel():return s.send('Not found',404)
         if p in('/login','/admin/login'):
             f={k:v[0] for k,v in parse_qs(raw.decode()).items()};admin=p=='/admin/login'
             keys=[ip,'admin' if admin else p9(f.get('phone'))]
@@ -593,6 +812,7 @@ class H(BaseHTTPRequestHandler):
                 for k in keys:FAIL.setdefault(k,[]).append(time.time())
             return s.send(admin_login('Wrong password') if admin else tenant_login('Wrong phone number or PIN'))
         if p=='/t/request' and method=='POST':return s.tenant_request(u,raw)
+        if p=='/t/pay' and method=='POST':return s.tenant_pay(u,raw)
         if u!='*':return s.send('Login required',401)
         with LOCK:
             if p=='/admin/reset':
@@ -635,4 +855,5 @@ if __name__=='__main__':
         if len(pw)<8:raise SystemExit('Too short')
         set_password(pw)
     print('Records kept in',DATA,flush=True)
+    threading.Thread(target=mp_hello,daemon=True).start();threading.Thread(target=mp_loop,daemon=True).start()
     print('Running on port',PORT,flush=True);ThreadingHTTPServer(('0.0.0.0',PORT),H).serve_forever()

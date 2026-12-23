@@ -1228,7 +1228,7 @@ function parseSms(text){
     if(m){phone=m[1];name=m[2]}
     else{m=raw.match(/from\s+([A-Z][A-Z .'\-]+?)\s+((?:254|\+254|0)[\d*]{8,11})/i);if(m){name=m[1];phone=m[2]}
       else{m=raw.match(/from\s+([A-Z][A-Z .'\-]+?)(?=\s+on\b|\.|\s+Account)/i);if(m)name=m[1]}}
-    const acc=(raw.match(/Acc(?:ount)?\.?\s*(?:Number|No\.?)?[:.\s]*\s*([A-Za-z0-9\-\/]+)/i)||[])[1]||'';
+    let acc=(raw.match(/Acc(?:ount)?\.?\s*(?:Number|No\.?)?[:.\s]*\s*([A-Za-z0-9\-\/]+)/i)||[])[1]||'';if(/^bal/i.test(acc))acc=''; // till alerts say "New Account balance"
     const dm=raw.match(/on\s+(\d{1,2}\/\d{1,2}\/\d{2,4})/i);
     out.push({ref:ref.toUpperCase(),amount:num(am[1]),name:name.trim(),phone,acc:acc.replace(/[.]$/,''),date:dm?parseDate(dm[1]):today(),raw});
   });
@@ -1269,7 +1269,11 @@ function readSms(){
   SMS=parseSms(v('sms'));
   if(!SMS.length)return toast('No incoming M-Pesa payments found in that text');
   const refs=new Set(Object.values(S.payments).map(p=>p.ref));
-  SMS.forEach(r=>{r.dup=refs.has(r.ref);const[m,how]=matchTenant(r);r.tenantId=m;r.how=how;r.on=!r.dup&&!!m});
+  const used=new Set();
+  SMS.forEach(r=>{r.dup=refs.has(r.ref);const[m,how]=matchTenant(r);r.tenantId=m;r.how=how;
+    if(!r.dup){const hit=Object.entries(S.payments).find(([id,p])=>p.via==='stk'&&!p.ref&&!used.has(id)&&num(p.amount)===r.amount&&Math.abs(new Date(p.date)-new Date(r.date))<=864e5&&(p.tenantId===m||phoneMatch(r.phone,p.payPhone)));
+      if(hit){used.add(hit[0]);r.link=hit[0];r.tenantId=hit[1].tenantId;r.how=''}}
+    r.on=!r.dup&&!!r.tenantId});
   smsReview();
 }
 function smsReview(){
@@ -1277,16 +1281,18 @@ function smsReview(){
   modal(`<h3>${SMS.length} payment${SMS.length===1?'':'s'} found</h3><p class="small muted" style="margin:0 0 10px">Check each match, then save. Already-recorded codes are skipped.</p>
   ${SMS.map((r,i)=>`<div class="smsrow ${r.dup?'dup':''}"><div class="row between"><b>${KES(r.amount)}</b><span class="small muted">${r.ref} · ${dLabel(r.date)}</span></div>
   <div class="small muted" style="margin:2px 0 6px">From ${esc(r.name||'?')} ${esc(r.phone)}${r.acc?' · Acc '+esc(r.acc):''}</div>
-  ${r.dup?'<span class="pill grey">Already recorded</span>':`<div class="row"><input type="checkbox" style="width:auto" ${r.on?'checked':''} onchange="App.smsSet(${i},'on',this.checked)"><select onchange="App.smsSet(${i},'tenantId',this.value)">${tenantOptions(r.tenantId)}</select></div>${r.how?`<div class="small" style="margin-top:4px;color:var(--acc)">Matched by ${r.how}</div>`:'<div class="small" style="margin-top:4px;color:var(--warn)">No match — choose the tenant</div>'}`}</div>`).join('')}
+  ${r.dup?'<span class="pill grey">Already recorded</span>':`<div class="row"><input type="checkbox" style="width:auto" ${r.on?'checked':''} onchange="App.smsSet(${i},'on',this.checked)"><select onchange="App.smsSet(${i},'tenantId',this.value)">${tenantOptions(r.tenantId)}</select></div>${r.link?`<div class="small" style="margin-top:4px;color:var(--acc)">Already paid with the M-Pesa prompt — saving adds this code to that receipt</div>`:r.how?`<div class="small" style="margin-top:4px;color:var(--acc)">Matched by ${r.how}</div>`:'<div class="small" style="margin-top:4px;color:var(--warn)">No match — choose the tenant</div>'}`}</div>`).join('')}
   <div class="foot"><button class="btn" onclick="App.close()">Cancel</button><button class="btn p" onclick="App.saveSms()" ${n?'':'disabled'}>Save ${n} payment${n===1?'':'s'}</button></div>`);
 }
-function smsSet(i,k,val){SMS[i][k]=val;if(k==='tenantId'){SMS[i].on=!!val;SMS[i].how=val?'you':'';SMS[i].manual=true}smsReview()}
+function smsSet(i,k,val){SMS[i][k]=val;if(k==='tenantId'){SMS[i].on=!!val;SMS[i].how=val?'you':'';SMS[i].manual=true;SMS[i].link=''}smsReview()}
 let smsBusy=false;
 async function saveSms(){
   if(smsBusy)return;smsBusy=true;
   const have=new Set(Object.values(S.payments).map(p=>p.ref).filter(Boolean));
   const rows=SMS.filter(r=>r.on&&r.tenantId&&!r.dup&&!have.has(r.ref)&&(have.add(r.ref),true));let ok=0;
   for(const r of rows){
+    const lp=r.link&&S.payments[r.link];
+    if(lp&&!lp.ref){if(await put('payments',r.link,{...lp,ref:r.ref}))ok++;continue}
     if(await put('payments',uid('p'),{rno:nextRno(),forWhat:'Rent',tenantId:r.tenantId,amount:r.amount,date:r.date,method:'M-Pesa',ref:r.ref,note:r.name?('From '+r.name+(r.phone?' '+r.phone:'')):'' ,created:Date.now()}))ok++;
     if(r.manual&&r.name){const t=S.tenants[r.tenantId],N=r.name.toUpperCase().trim();if(t&&!(t.payers||[]).includes(N))await put('tenants',r.tenantId,{...t,payers:[...(t.payers||[]),N]})}
   }
