@@ -1,0 +1,5 @@
+# Records, PINs and passwords stay on the server, never in the repository
+data/
+rentapp-data/
+__pycache__/
+*.pyc
