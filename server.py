@@ -255,6 +255,7 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--mute);margin:10
 @keyframes draw{to{stroke-dashoffset:0}}
 .stkst .t{font-variant-numeric:tabular-nums;font-weight:800;color:var(--pri);font-size:14px}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile.wide{grid-column:1/-1}
 .tile{display:flex;align-items:center;gap:10px;min-height:58px;padding:12px;border:1.5px solid var(--line);border-radius:16px;color:var(--ink);text-decoration:none;font-weight:700;font-size:14px;line-height:1.25}
 .tile svg{color:var(--pri);flex:none}.tile:active{background:var(--soft)}
 .act{border-color:var(--amber);border-width:1.5px}.act>.h{color:var(--amber)}.okc{border-color:var(--pri);border-width:1.5px}
@@ -558,7 +559,19 @@ def alerts(tid):
 def alert_line(a,seen):
     when='<span class="when">'+('<i class="dot" title="New"></i>' if a['ts']>seen else '')+E(ago(a['ts']))+'</span>'
     return line(a['icon'],a['tone'],a['title'],a['sub'],when,a['href'] or None)
-def tiles(items):return '<div class="tiles">'+''.join('<a class="tile" href="%s">%s<span>%s</span></a>'%(E(h),ico(i,22),E(l)) for i,l,h in items)+'</div>'
+def tiles(items):return '<div class="tiles">'+''.join('<a class="tile%s" href="%s">%s<span>%s</span></a>'%((' '+it[3]) if len(it)>3 else '',E(it[2]),ico(it[0],22),E(it[1])) for it in items)+'</div>'
+CAM_OK=re.compile(r'(https?|rtsps?)://\S+$',re.I)
+def cams_for(t):
+    """Camera links the landlord shares with tenants (current tenants only)."""
+    if t.get('moveOut'):return []
+    return [c for c in (ST().get('cameras') or []) if isinstance(c,dict) and c.get('tenants') and CAM_OK.match(str(c.get('url') or '').strip())]
+def t_cameras(tid):
+    rows=''
+    for c in cams_for(DB['tenants'][tid]):
+        u=c['url'].strip();rtsp=u.lower().startswith('rtsp')
+        rows+=('<a class="li" href="'+E(u)+'"'+('' if rtsp else ' target="_blank" rel="noopener noreferrer"')+'><span class="ic ok">'+ico('camera',20)+'</span><div class="grow"><div>'+E(c.get('name') or 'Camera')+'</div>'
+               +'<div class="sub">'+('Opens in the VLC app' if rtsp else 'Opens the live video')+'</div></div><span class="chev">'+ico('chev',18)+'</span></a>')
+    return tpage(tid,'home','Cameras',card(ico('camera')+'Compound cameras',rows or '<div class="empty">No cameras shared yet.</div>'),back='/')
 def hero_card(tid,t,b,cur,pay=True):
     s=ST();due=b['due'];total=b['total'];paid=b['paid'];dd=due_date(t,cur);days=(datetime.date.fromisoformat(dd)-today()).days;pr=promise(tid,cur)
     if due>0:
@@ -598,7 +611,7 @@ def t_home(tid):
     if news:body+=card(ico('bell')+'New for you',''.join(alert_line(a,seen) for a in news))
     ph=p9(s.get('phone'));nt=live_notice(tid)
     body+=card(ico('dots')+'Shortcuts',tiles([('wrench','Report a problem','/req/repair'),('door','Your notice','/requests#r-'+nt[0]) if nt else ('door','Give notice','/req/notice'),
-        ('file','Statement','/statement'),('phone','Call landlord','tel:+254'+ph) if len(ph)==9 else ('help','Ask a question','/req/question')]))
+        ('file','Statement','/statement'),('phone','Call landlord','tel:+254'+ph) if len(ph)==9 else ('help','Ask a question','/req/question')]+([('camera','Compound cameras','/cameras','wide')] if cams_for(t) else [])))
     body+=A2HS
     SEEN[tid]=time.time();save('seen.json',SEEN)
     return tpage(tid,'home',E(greet()+(', '+first if first else '')),body)
@@ -1101,7 +1114,7 @@ class H(BaseHTTPRequestHandler):
                 return s.js({'st':e.get('st'),'msg':e.get('msg',''),'amount':e.get('amount'),'receipt':'/receipt/'+e['pid'] if pay else '','rno':rno(pay) if pay else ''})
             if p=='/logout':
                 return s.go('/','sid=; Path=/; Max-Age=0')
-            if p in('/pay','/bills','/receipts','/repairs','/requests','/me','/statement') or re.match(r'/(bill|receipt|t/file|req|inspection)/',p):
+            if p in('/pay','/bills','/receipts','/repairs','/requests','/me','/statement','/cameras') or re.match(r'/(bill|receipt|t/file|req|inspection)/',p):
                 if not tenant:return s.go('/?next='+quote(s.path,safe=''))
                 q=parse_qs(s.path.split('?',1)[1]) if '?' in s.path else {}
                 if p=='/pay':return s.send(t_pay(u))
@@ -1110,6 +1123,7 @@ class H(BaseHTTPRequestHandler):
                 if p=='/repairs':return s.go('/requests')
                 if p=='/requests':return s.send(t_requests(u,(q.get('sent') or [''])[0],(q.get('wa') or [''])[0]=='1'))
                 if p=='/me':return s.send(t_me(u))
+                if p=='/cameras':return s.send(t_cameras(u))
                 if p=='/statement':return s.send(t_statement(u,q))
                 if p=='/req/repair':return s.send(t_req_repair(u))
                 if p=='/req/notice':return s.send(t_req_notice(u))

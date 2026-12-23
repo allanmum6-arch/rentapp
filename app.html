@@ -479,6 +479,34 @@ function noticeShare(n,opened){
   <a class="btn ${opened?'':'p'}" style="width:100%;justify-content:center" target="_blank" rel="noopener" href="${all}">${opened?'Open WhatsApp again':'Share on WhatsApp'}</a>
   ${T.length?`<p class="small muted" style="margin:14px 0 6px">Or send it to one tenant:</p><div class="list">${T.map(([tid_,t])=>`<div class="item" style="cursor:default"><div class="main"><div class="t">${esc(unitShort(t.unitId))} · ${esc(t.name)}</div></div><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${waTo(tid_)}?text=${encodeURIComponent(noticeMsg(n,tid_))}">WhatsApp</a></div>`).join('')}</div>`:''}<div class="foot"><button class="btn p" onclick="App.notices()">Done</button></div>`);
 }
+/* ---------- camera links (the app only shows the link; the video stays on your DVR or camera service) ---------- */
+let CAMS=[];
+const camOk=u=>/^(https?|rtsps?):\/\/\S+$/i.test(String(u||'').trim());
+function cameras(){CAMS=JSON.parse(JSON.stringify(S.settings.cameras||[]));camRender()}
+function camRender(){
+  modal(`<div class="row between"><h3>Cameras</h3><button class="iconbtn" onclick="App.close()">×</button></div>
+  <p class="small muted" style="margin:0 0 10px">Paste the link to each camera’s live video: your DVR’s web address, an RTSP link (opens in the VLC app) or a share link from the camera’s app. Tick the ones tenants may open from their app.</p>
+  ${CAMS.length?CAMS.map((c,i)=>`<div class="smsrow" id="cam${i}">
+   <div class="row" style="gap:8px"><input placeholder="Name, e.g. Gate" maxlength="40" value="${esc(c.name)}" oninput="App.camSet(${i},'name',this.value)"><button class="iconbtn" title="Remove" aria-label="Remove camera" onclick="App.camDel(${i})">×</button></div>
+   <input style="margin-top:6px" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="Link, e.g. http://192.168.100.50" value="${esc(c.url)}" oninput="App.camSet(${i},'url',this.value)">
+   <div class="row between" style="margin-top:8px"><label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink)"><input type="checkbox" style="width:auto" ${c.tenants?'checked':''} onchange="App.camSet(${i},'tenants',this.checked)"> Tenants can open it</label><a class="btn sm camopen" style="${camOk(c.url)?'':'display:none'}" ${/^rtsp/i.test(String(c.url||'').trim())?'':'target="_blank" rel="noopener"'} href="${camOk(c.url)?esc(c.url.trim()):'#'}">Open</a></div></div>`).join(''):'<div class="empty">No cameras yet.</div>'}
+  <button class="btn" style="width:100%;justify-content:center;margin-top:10px" onclick="App.camAdd()">＋ Add camera</button>
+  <p class="small muted" style="margin:10px 0 0">Tenants see the link itself, so if it holds a DVR login, make that a view-only user for these cameras.</p>
+  <div class="foot"><button class="btn" onclick="App.close()">Cancel</button><button class="btn p" onclick="App.camSave()">Save</button></div>`);
+}
+function camSet(i,k,val){
+  if(!CAMS[i])return;CAMS[i][k]=val;if(k!=='url')return;
+  const a=document.querySelector(`#cam${i} .camopen`),u=String(val||'').trim();if(!a)return;   // keep typing smooth: only the Open button changes
+  a.style.display=camOk(u)?'':'none';a.href=camOk(u)?u:'#';if(/^rtsp/i.test(u))a.removeAttribute('target');else{a.target='_blank';a.rel='noopener'}
+}
+function camAdd(){CAMS.push({id:uid('c'),name:'',url:'',tenants:true});camRender();const n=document.querySelectorAll('.sheet .smsrow input[placeholder^="Name"]');if(n.length)n[n.length-1].focus()}
+function camDel(i){CAMS.splice(i,1);camRender()}
+async function camSave(){
+  const C=CAMS.map(c=>({id:c.id||uid('c'),name:String(c.name||'').trim(),url:String(c.url||'').trim(),tenants:!!c.tenants})).filter(c=>c.name||c.url);
+  const bad=C.find(c=>!c.name||!camOk(c.url));
+  if(bad)return toast(bad.name?`Check the link for ${bad.name}: it starts with http://, https:// or rtsp://`:'Give each camera a name');
+  await putSettings({cameras:C});close();
+}
 function noticeDel(id){confirmBox('Delete this notice?',async()=>{await del('notices',id);notices()})}
 /* ---------- repair requests from the tenant portal ---------- */
 const RQS={open:['Open','partial'],progress:['In progress','info'],fixed:['Fixed','']};
@@ -1628,7 +1656,7 @@ function vPeople(){
   ${act.length?`<div class="list">${act.map(it).join('')}</div>`:`<div class="card empty"><b>No tenants yet</b>Add houses first, then add tenants to them.</div>`}
   <h2>Houses (${U.length})</h2>
   ${U.length?`<div class="list">${U.map(([id,u])=>{const o=occupant(id),lv=o?leavingOf(o[0]):'';return `<div class="item" onclick="${o?`App.tenant('${o[0]}')`:`App.unitForm('${id}')`}"><div class="main"><div class="t">${esc(u.label)}</div><div class="m">${o?esc(o[1].name):'Vacant'}${lv?' · leaving '+dLabel(lv):''}</div></div><span class="pill ${o?(lv?'partial':''):'grey'}">${o?(lv?'Leaving':'Occupied'):'Vacant'}</span></div>`}).join('')}</div>`:''}
-  <div class="btns" style="margin-bottom:12px"><button class="btn sm" onclick="location.hash='units'">Manage houses</button><button class="btn sm" onclick="App.notices()">📣 Announcements</button>${SRV?'<a class="btn sm" href="/admin/pins">🔑 Tenant PINs and login link</a>':''}</div>
+  <div class="btns" style="margin-bottom:12px"><button class="btn sm" onclick="location.hash='units'">Manage houses</button><button class="btn sm" onclick="App.notices()">📣 Announcements</button><button class="btn sm" onclick="App.cameras()">📹 Cameras${(S.settings.cameras||[]).length?' ('+S.settings.cameras.length+')':''}</button>${SRV?'<a class="btn sm" href="/admin/pins">🔑 Tenant PINs and login link</a>':''}</div>
   ${past.length?`<h2>Moved out (${past.length})</h2><div class="list">${past.map(it).join('')}</div>`:''}`;
 }
 function refundSent(tid){const t=S.tenants[tid];askNote('Deposit refund sent','The tenant sees it in their app.',async(n,d)=>{const mo={...(t.moveOutInfo||{}),refundSent:{date:d,ref:n}};if(await put('tenants',tid,{...t,moveOutInfo:mo}))tell(tid,`Your deposit refund of ${KES(mo.refund)} was sent on ${dLabel(d)}${n?' ('+n+')':''}.`,'/me','See it in the rent app')},{date:today(),dateLabel:'Date sent',noteLabel:'M-Pesa code'})}
@@ -1637,7 +1665,7 @@ function restoreZip(input){const f=input.files[0];input.value='';if(!f)return;
   $('#rzOk').onclick=async()=>{$('#rzOk').disabled=true;try{const r=await fetch('/api/restore',{method:'POST',headers:{'X-App':'1','Content-Type':'application/zip'},body:f});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Restore failed');close();toast('Backup restored');setTimeout(()=>location.reload(),900)}catch(e){close();toast(e.message)}};
 }
 
-window.App={reminded,inAllGood,inNudge,seenAll,reqFilter,goReq,whoPays,wpWho,wpSave,dmgForce,dmgCancel,dmgReply,dmgNudge,ntAccept,ntSuggest,ntInspect,ntMoveOut,mtAnswer,qAnswer,damageForm,damageSave,inspect,inSet,inPic,inDelPic,inAddRoom,inSave,refundSent,restoreZip,notices,noticeForm,noticeSave,noticeDel,repairs,rqSet,rqNote,rqCost,agreement,dlAgreement,agrEdit,agrSave,agrDefault:()=>AGR_DEFAULT,goTax:M=>{expMonth=M;location.hash='expenses'},docAdd,docOpen,docSave,docDel,payTax,lateFees,applyLate,moveOut,moSet,moAdd,moCalc,saveMoveOut,moView,moShot:id=>shot(moOps(id)),expSms,readExpSms,xsSet,saveExpSms,expForm,saveExp,delExp,exportExpenses,shiftExpMonth:d=>{expMonth=addM(expMonth,d);render()},rcShot,blShot,rentChange,saveRentChange,rcImg,blImg,readings,rdMonth,rdCalc,saveReadings,bill,billsAll,billMonth,dlBill,dlBills,dlReceipt,close,unitForm,saveUnit,delUnit,bulkUnits,saveBulk,tenantForm,unitRent,saveTenant,delTenant,tenant,statement,remind,remindAll,payForm,savePay,delPay,payment,chargeForm,saveCharge,delCharge,smsImport,readSms,smsSet,saveSms,saveSettings,exportBalances,exportPayments,backup,restore,doRestore,
+window.App={cameras,camSet,camAdd,camDel,camSave,reminded,inAllGood,inNudge,seenAll,reqFilter,goReq,whoPays,wpWho,wpSave,dmgForce,dmgCancel,dmgReply,dmgNudge,ntAccept,ntSuggest,ntInspect,ntMoveOut,mtAnswer,qAnswer,damageForm,damageSave,inspect,inSet,inPic,inDelPic,inAddRoom,inSave,refundSent,restoreZip,notices,noticeForm,noticeSave,noticeDel,repairs,rqSet,rqNote,rqCost,agreement,dlAgreement,agrEdit,agrSave,agrDefault:()=>AGR_DEFAULT,goTax:M=>{expMonth=M;location.hash='expenses'},docAdd,docOpen,docSave,docDel,payTax,lateFees,applyLate,moveOut,moSet,moAdd,moCalc,saveMoveOut,moView,moShot:id=>shot(moOps(id)),expSms,readExpSms,xsSet,saveExpSms,expForm,saveExp,delExp,exportExpenses,shiftExpMonth:d=>{expMonth=addM(expMonth,d);render()},rcShot,blShot,rentChange,saveRentChange,rcImg,blImg,readings,rdMonth,rdCalc,saveReadings,bill,billsAll,billMonth,dlBill,dlBills,dlReceipt,close,unitForm,saveUnit,delUnit,bulkUnits,saveBulk,tenantForm,unitRent,saveTenant,delTenant,tenant,statement,remind,remindAll,payForm,savePay,delPay,payment,chargeForm,saveCharge,delCharge,smsImport,readSms,smsSet,saveSms,saveSettings,exportBalances,exportPayments,backup,restore,doRestore,
   copyLast:()=>copy(LAST),search:s=>{q=s;const pos=$('#q').selectionStart;render();const e=$('#q');e.focus();e.setSelectionRange(pos,pos)},
   shiftMonth:d=>{month=addM(month,d);render()},shiftPayMonth:d=>{payMonth=addM(payMonth,d);render()}};
 init();
