@@ -134,11 +134,21 @@ def pins_page():
         if t.get('moveOut'):continue
         if tid not in PINS:PINS[tid]='%06d'%secrets.randbelow(10**6)
         own=isinstance(PINS[tid],dict)
-        msg=quote(f"Hello {t['name'].split()[0]}, see your rent account at {HOST[0]} (on our Wi-Fi). Log in with this phone number and "+("the PIN you chose." if own else f"PIN {PINS[tid]}"))
+        msg=quote(f"Hello {t['name'].split()[0]},\nSee your rent account here (on our Wi-Fi):\n{portal_url()}\n\nLog in with this phone number and "+("the PIN you chose." if own else f"PIN {PINS[tid]}")+f"\n\n{ST().get('name') or ''}")
         out+=f"<tr><td>{E(t['name'])}<br>{E(t.get('phone'))}<td>"+("<i>Chosen by tenant</i>" if own else f"<b>{PINS[tid]}</b>")+f"<td><a href='https://wa.me/254{p9(t.get('phone'))}?text={msg}'>Send</a><td><form method=post action=/admin/reset><input type=hidden name=id value='{E(tid)}'><button>New</button></form>"
     save('pins.json',PINS)
     return page(f"<h2>Tenant PINs</h2><p><a href=/admin>Back to app</a></p><table>{out}</table>")+mp_admin()
 HOST=['']
+PORTAL=[(lambda f:open(f).read().strip() if os.path.exists(f) else '')(DATA+'/portal.txt')]
+REMOTE=(os.environ.get('RENT_REMOTE_URL') or '').strip().rstrip('/')  # e.g. https://rent.medsuite.co.ke (Cloudflare Tunnel + Access), for the landlord only
+def portal_url():return (os.environ.get('RENT_PORTAL_URL') or PORTAL[0] or HOST[0]).rstrip('/')
+def admin_url():return (REMOTE or portal_url())+'/admin'
+def remember_portal(host):
+    if host and not re.match(r'(localhost|127\.|\[::1\]|0\.0\.0\.0)',host) and PORTAL[0]!='http://'+host:
+        PORTAL[0]='http://'+host
+        try:
+            with open(DATA+'/portal.txt','w') as f:f.write(PORTAL[0])
+        except OSError:pass
 # ---- tenant portal: look ----
 TCSS="""
 :root{--bg:#f2f5f3;--card:#fff;--ink:#12201a;--mute:#56655d;--line:#e1e8e3;--pri:#0f7a4c;--soft:#e2f4ea;--amber:#9a5600;--amber-bg:#fff0d6;--red:#b42318;--red-bg:#fde4e2;--blue:#1f5fcf;--blue-bg:#e2ecff;--violet:#6a3dcc;--violet-bg:#ede5ff;--grey-bg:#eef1ef;--on-pri:#fff;--shadow:0 1px 2px rgba(15,40,28,.05),0 8px 24px rgba(15,40,28,.07)}
@@ -210,6 +220,8 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--mute);margin:10
 .tl div{position:relative;font-size:13px;margin-bottom:8px}
 .tl div::before{content:"";position:absolute;left:-23px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--pri);border:2px solid var(--card)}
 .thumb{display:block;margin-top:10px;max-width:100%;max-height:220px;border-radius:12px}
+.washeet{position:fixed;left:0;right:0;bottom:0;z-index:10;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.35))}.washeet .card{max-width:520px;margin:0 auto}
+.wahint{display:flex;align-items:center;gap:6px;margin-top:10px}
 .toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;z-index:9;max-width:90vw}
 .login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:#0f7a4c}
 .login .card{width:100%;max-width:380px}
@@ -255,6 +267,8 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--mute);margin:10
 @media print{.top,.tabs,.noprint{display:none!important}body{background:#fff;padding:0}main{margin:0}.slip{filter:none;margin:0 auto}}
 """
 TJS="""<script>(()=>{const toast=m=>{let e=document.querySelector('.toast');if(!e){e=document.createElement('div');e.className='toast';e.setAttribute('role','status');document.body.appendChild(e)}e.textContent=m;clearTimeout(e._t);e._t=setTimeout(()=>e.remove(),2400)};window.toast=toast;
+const openWA=u=>{let w=null;try{w=window.open(u,'_blank')}catch(e){}if(w){try{w.opener=null}catch(e){}return true}return false};window.openWA=openWA;
+const waSheet=(u,after)=>{const d=document.createElement('div');d.className='washeet';d.innerHTML='<div class="card"><div class="h">Tell your landlord on WhatsApp</div><a class="btn wa full" target="_blank" rel="noopener">Open WhatsApp</a><button class="btn ghost full" type="button" style="margin-top:8px">Not now</button></div>';const a=d.querySelector('a');a.href=u;document.body.appendChild(d);const done=()=>{d.remove();if(after)after()};a.addEventListener('click',()=>setTimeout(done,600));d.querySelector('button').addEventListener('click',done)};window.waSheet=waSheet;
 document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-copy]');if(!b)return;const t=b.dataset.copy;let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){}if(!ok){const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();try{ok=document.execCommand('copy')}catch(e){}a.remove()}toast(ok?'Copied '+t:'Long-press the number to copy it')});
 const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 document.querySelectorAll('[data-count]').forEach(el=>{const v=+el.dataset.count;if(rm||!v){el.textContent=v.toLocaleString('en-KE');return}const t0=performance.now();const f=n=>{const k=Math.min(1,(n-t0)/850);el.textContent=Math.round(v*(1-Math.pow(1-k,3))).toLocaleString('en-KE');if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)});
@@ -263,7 +277,7 @@ document.addEventListener('submit',async ev=>{const f=ev.target.closest('form[da
 const o={};new FormData(f).forEach((v,k)=>o[k]=typeof v==='string'?v.trim():v);if(ev.submitter&&ev.submitter.name)o[ev.submitter.name]=ev.submitter.value;
 const bs=f.querySelectorAll('button');bs.forEach(b=>b.disabled=true);let j={};
 try{const r=await fetch(f.dataset.post,{method:'POST',headers:{'Content-Type':'application/json','X-T':'1'},body:JSON.stringify(o)});j=await r.json()}catch(x){j={error:'No connection. Are you on the house Wi-Fi?'}}
-bs.forEach(b=>b.disabled=false);if(j.error){toast(j.error);return}if(j.go){location.href=j.go;return}toast(j.msg||'Saved');if(j.reset)f.reset();if(j.reload)setTimeout(()=>location.reload(),900)});
+bs.forEach(b=>b.disabled=false);if(j.error){toast(j.error);return}const wo=j.wa?openWA(j.wa):false;if(j.go){location.href=j.go+(wo?'&wa=1':'');return}toast(j.msg||'Saved');if(j.reset)f.reset();if(j.wa&&!wo){waSheet(j.wa,j.reload?()=>location.reload():null);return}if(j.reload)setTimeout(()=>location.reload(),900)});
 })();</script>"""
 ICON={'home':'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
 'bill':'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
@@ -534,6 +548,10 @@ def alerts(tid):
     for iid,i in DB['inspections'].items():
         if i.get('tenantId')==tid and i.get('status')=='sent':
             add(epoch(i.get('sentAt')) or time.time(),'clipboard','warn','Confirm your '+('move-in' if i.get('kind')=='in' else 'move-out')+' inspection report','Check each room and confirm','/inspection/'+iid,True)
+    ra=t.get('remindedAt')
+    if ra and not t.get('moveOut') and time.time()-epoch(ra)<10*86400:
+        due=bill(tid,cur)['due']
+        if due>0:add(epoch(ra),'bell','warn','Reminder from your landlord','Please pay '+kes(due)+'.','/pay')
     lk=leak(uid,cur)
     if lk:add(epoch(reading(uid,cur).get('date')) or time.time(),'drop','warn','Your water use is unusually high','%s units this month, about %s usually. Check for leaks.'%(money(lk[0]),money(lk[1])),'/bills')
     A.sort(key=lambda a:-a['ts']);return A
@@ -648,7 +666,7 @@ def damage_block(rid,r,d):
     if st=='awaiting':
         h+=('<form data-post="/t/act" style="margin-top:10px"><input type="hidden" name="what" value="damage"><input type="hidden" name="id" value="'+E(rid)+'">'
             '<label class="f" for="q_'+E(rid)+'">If you disagree, say why</label><textarea id="q_'+E(rid)+'" name="text" rows="2" maxlength="1000" placeholder="Only needed if you question it"></textarea>'
-            '<button class="btn full" style="margin-top:10px" name="action" value="ack">'+ico('check',18)+'I acknowledge</button><button class="btn ghost full" style="margin-top:8px" name="action" value="question">Question it</button></form>')
+            '<button class="btn full" style="margin-top:10px" name="action" value="ack">'+ico('check',18)+'I acknowledge</button><button class="btn ghost full" style="margin-top:8px" name="action" value="question">Question it</button>'+wa_hint()+'</form>')
     return h+'</div>'
 def req_card(rid,r):
     k=rkind(r);icon,kname=KINDS.get(k,KINDS['repair']);lab,cls=rstatus(r)
@@ -672,24 +690,32 @@ def req_card(rid,r):
     if d.get('payer') in('tenant','split') and d.get('status'):h+=damage_block(rid,r,d)
     if k=='notice' and r.get('status')=='changed':
         h+=('<form data-post="/t/act" style="margin-top:10px"><input type="hidden" name="what" value="notice"><input type="hidden" name="id" value="'+E(rid)+'">'
-            '<button class="btn full" name="action" value="agree">'+ico('check',18)+'Agree to '+dl(r.get('proposedDate'))+'</button></form>')
+            '<button class="btn full" name="action" value="agree">'+ico('check',18)+'Agree to '+dl(r.get('proposedDate'))+'</button>'+wa_hint()+'</form>')
     if k=='notice' and r.get('status') in('sent','accepted','changed'):
         h+=('<form data-post="/t/act" data-confirm="Withdraw your notice? You will stay in the house." style="margin-top:8px"><input type="hidden" name="what" value="notice"><input type="hidden" name="id" value="'+E(rid)+'">'
             '<button class="btn out full" name="action" value="withdraw">Withdraw notice</button></form>')
     tl=''.join('<div><b>'+E(UPD.get(u.get('status'),u.get('status') or ''))+'</b> · '+dlt(u.get('at'))+(' — '+E(u.get('note')) if u.get('note') else '')+'</div>' for u in r.get('updates',[]))
     return '<div class="li rq" id="r-'+E(rid)+'">'+h+('<div class="tl">'+tl+'</div>' if tl else '')+'</div>'
-def req_msg(t,r):
-    k=rkind(r);who='Hello, this is '+(t.get('name') or '')+(' from House '+unit_label(t) if unit_label(t) else '')+'. '
-    if k=='notice':return who+'I have given notice in the rent app to move out on '+dl(r.get('moveDate'))+'.'
-    if k=='moretime':return who+'I have asked in the rent app for more time to pay: '+kes(num(r.get('amount')))+' by '+dl(r.get('payBy'))+'.'
-    if k=='question':return who+'I have sent a question in the rent app: '+(r.get('text') or '')
-    return who+'I have reported a repair in the rent app: '+(r.get('cat') or '')+(' — '+r['text'] if r.get('text') else '')
-def t_requests(tid,sent=''):
+def from_tenant(t,body,path=''):
+    u=unit_label(t)
+    return 'Hello,\nThis is '+(t.get('name') or '')+(' from House '+u if u else '')+'.\n'+body+'\n\nOpen it here:\n'+admin_url()+path
+def wa_link(text):
+    """WhatsApp to the landlord with the message ready (empty when no landlord phone is set)."""
+    ph=p9(ST().get('phone'));return 'https://wa.me/254'+ph+'?text='+quote(text) if len(ph)==9 and text else ''
+def wa_hint():return '<div class="sub wahint">'+ico('chat',15)+'Your landlord gets it in the app and on WhatsApp.</div>' if len(p9(ST().get('phone')))==9 else ''
+def req_msg(t,r,rid=''):
+    k=rkind(r)
+    if k=='notice':body='I have given notice in the rent app to move out on '+dl(r.get('moveDate'))+'.'
+    elif k=='moretime':body='I have asked in the rent app for more time to pay: '+kes(num(r.get('amount')))+' by '+dl(r.get('payBy'))+'.'
+    elif k=='question':body='I have sent a question in the rent app'+(' about '+r['about'] if r.get('about') else '')+':\n'+(r.get('text') or '')
+    else:body='I have reported a repair in the rent app: '+(r.get('cat') or '')+(' — '+r['text'] if r.get('text') else '')
+    return from_tenant(t,body,'#requests/'+rid if rid else '#requests')
+def t_requests(tid,sent='',opened=False):
     t=DB['tenants'][tid];s=ST();body='';r=DB['requests'].get(sent)
     if r and r.get('tenantId')==tid:
-        ph=p9(s.get('phone'))
-        wa=('<a class="btn wa full" style="margin-top:10px" href="https://wa.me/254'+ph+'?text='+quote(req_msg(t,r))+'">'+ico('chat',18)+'Also tell them on WhatsApp</a>') if len(ph)==9 else ''
-        body+=card(ico('check')+'Sent to your landlord','<div class="sub">They see it in their app and reply here.</div>'+wa,'okc')
+        url=wa_link(req_msg(t,r,sent))
+        if url and opened:body+=card(ico('check')+'Sent to your landlord','<div class="sub">They see it in their app. WhatsApp opened with your message — tap Send there if you have not.</div><a class="btn ghost full" style="margin-top:10px" href="'+E(url)+'">'+ico('chat',18)+'Open WhatsApp again</a>','okc')
+        else:body+=card(ico('check')+'Sent to your landlord','<div class="sub">They see it in their app and reply here.</div>'+('<a class="btn wa full" style="margin-top:10px" href="'+E(url)+'">'+ico('chat',18)+'Also tell them on WhatsApp</a>' if url else ''),'okc')
     R=reqs(tid);waits=[(k,x) for k,x in R if (x.get('damage') or {}).get('status')=='awaiting' or (rkind(x)=='notice' and x.get('status')=='changed')]
     ins=[(k,i) for k,i in DB['inspections'].items() if i.get('tenantId')==tid and i.get('status')=='sent']
     if waits or ins:
@@ -703,14 +729,14 @@ def t_requests(tid,sent=''):
 REPAIR_JS="""<script>(()=>{const f=document.getElementById('rq');if(!f)return;const inp=document.getElementById('rq_photo'),prev=document.getElementById('rq_prev');let photo='';
 const shrink=file=>new Promise((res,rej)=>{const u=URL.createObjectURL(file),img=new Image();img.onload=()=>{const k=Math.min(1,1280/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.8))};img.onerror=rej;img.src=u});
 inp.addEventListener('change',async()=>{const file=inp.files[0];if(!file)return;prev.textContent='Preparing photo…';try{photo=await shrink(file);prev.innerHTML='<img src="'+photo+'" alt=""> Photo added — tap to change'}catch(e){photo='';prev.textContent='Could not read that photo — try another'}});
-f.addEventListener('submit',async e=>{e.preventDefault();const b=f.querySelector('button[type=submit]'),c=f.querySelector('input[name=cat]:checked'),text=document.getElementById('rq_text').value.trim();if(!text&&!photo){toast('Describe the problem or add a photo');return}b.disabled=true;b.textContent='Sending…';try{const r=await fetch('/t/request',{method:'POST',headers:{'Content-Type':'application/json','X-T':'1'},body:JSON.stringify({cat:c?c.value:'Other',text,photo})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Could not send — try again');location.href='/requests?sent='+encodeURIComponent(j.id||'')}catch(err){toast(err.message);b.disabled=false;b.textContent='Send to landlord'}});})();</script>"""
+f.addEventListener('submit',async e=>{e.preventDefault();const b=f.querySelector('button[type=submit]'),c=f.querySelector('input[name=cat]:checked'),text=document.getElementById('rq_text').value.trim();if(!text&&!photo){toast('Describe the problem or add a photo');return}b.disabled=true;b.textContent='Sending…';try{const r=await fetch('/t/request',{method:'POST',headers:{'Content-Type':'application/json','X-T':'1'},body:JSON.stringify({cat:c?c.value:'Other',text,photo})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Could not send — try again');const wo=j.wa?window.openWA(j.wa):false;location.href='/requests?sent='+encodeURIComponent(j.id||'')+(wo?'&wa=1':'')}catch(err){toast(err.message);b.disabled=false;b.textContent='Send to landlord'}});})();</script>"""
 def t_req_repair(tid):
     s=ST();ph=p9(s.get('phone'))
     cats=''.join('<input type="radio" name="cat" id="c%d" value="%s"%s><label for="c%d">%s%s</label>'%(i,E(n),' checked' if i==0 else '',i,ico(ic,22),E(n)) for i,(n,ic) in enumerate(CATS))
     form=('<form id="rq" novalidate><div class="cats" role="radiogroup" aria-label="What is the problem about?">'+cats+'</div>'
           '<label class="f" for="rq_text">What is wrong?</label><textarea id="rq_text" rows="3" maxlength="1000" placeholder="e.g. The kitchen tap is leaking"></textarea>'
           '<label class="photo" for="rq_photo"><span id="rq_prev" style="display:flex;align-items:center;gap:10px">'+ico('camera')+'Add a photo (optional)</span></label><input id="rq_photo" type="file" accept="image/*" style="display:none">'
-          '<button class="btn full" type="submit">Send to landlord</button></form>')
+          '<button class="btn full" type="submit">Send to landlord</button>'+wa_hint()+'</form>')
     if len(ph)==9:form+='<div class="sub" style="margin-top:10px">Emergency (fire, flooding, break-in)? <a href="tel:+254'+ph+'">Call the landlord</a> right away.</div>'
     return tpage(tid,'requests','Report a repair',card(ico('wrench')+'What is the problem?',form),back='/requests').replace('</body>',REPAIR_JS+'</body>')
 def t_req_notice(tid):
@@ -726,7 +752,7 @@ def t_req_notice(tid):
           '<label class="f" for="n_reason">Main reason</label><select id="n_reason" name="reason">'+''.join('<option>'+E(x)+'</option>' for x in reasons)+'</select>'
           '<label class="f" for="n_tel">M-Pesa number for your deposit refund</label><input id="n_tel" name="refundPhone" type="tel" value="'+E(tel_show(msisdn(t.get('phone'))) or t.get('phone') or '')+'">'
           '<label class="f" for="n_note">Anything else (optional)</label><textarea id="n_note" name="text" rows="2" maxlength="500"></textarea>'
-          '<button class="btn full" style="margin-top:14px">'+ico('send',18)+'Send notice</button></form>')
+          '<button class="btn full" style="margin-top:14px">'+ico('send',18)+'Send notice</button>'+wa_hint()+'</form>')
     return tpage(tid,'requests','Give notice',card(ico('door')+'Before you give notice',info)+card(ico('calendar')+'Your notice',form),back='/requests')
 def t_req_moretime(tid):
     t=DB['tenants'][tid];cur=today().strftime('%Y-%m');b=bill(tid,cur);due=b['due']
@@ -740,7 +766,7 @@ def t_req_moretime(tid):
           '<div class="two"><div><label class="f" for="m_date">I will pay by</label><input id="m_date" name="payBy" type="date" min="'+str(lo)+'" max="'+str(hi)+'" value="'+str(min(hi,lo+datetime.timedelta(days=6)))+'"></div>'
           '<div><label class="f" for="m_amt">Amount (KES)</label><input id="m_amt" name="amount" type="text" inputmode="numeric" value="'+str(int(-(-due//1)))+'"></div></div>'
           '<label class="f" for="m_note">Why do you need more time?</label><textarea id="m_note" name="text" rows="2" maxlength="500" placeholder="e.g. My salary comes on the 10th"></textarea>'
-          '<button class="btn full" style="margin-top:14px">'+ico('send',18)+'Ask landlord</button></form>')
+          '<button class="btn full" style="margin-top:14px">'+ico('send',18)+'Ask landlord</button>'+wa_hint()+'</form>')
     return tpage(tid,'requests','More time to pay',card(ico('wallet')+'This month',info)+card(ico('calendar')+'Your request',form),back='/requests')
 def t_req_question(tid,about=''):
     cur=today().strftime('%Y-%m');b=bill(tid,cur);about=about.strip()[:120]
@@ -749,11 +775,11 @@ def t_req_question(tid,about=''):
     form=('<form data-post="/t/req"><input type="hidden" name="kind" value="question"><label class="f" for="qa">About</label><select id="qa" name="about">'
           +''.join('<option%s>%s</option>'%(' selected' if o==about else '',E(o)) for o in opts)+'</select>'
           '<label class="f" for="qt">Your question</label><textarea id="qt" name="text" rows="4" maxlength="1000" placeholder="e.g. My water units look too high this month"></textarea>'
-          '<button class="btn full" style="margin-top:14px">'+ico('send',18)+'Send question</button></form>')
+          '<button class="btn full" style="margin-top:14px">'+ico('send',18)+'Send question</button>'+wa_hint()+'</form>')
     return tpage(tid,'requests','Ask a question',card(ico('help')+'Ask your landlord',form),back='/requests')
 COND={'good':('Good','ok'),'fair':('Fair','warn'),'damaged':('Damaged','bad')}
 def t_inspection(tid,iid):
-    i=DB['inspections'][iid];kind='Move-in' if i.get('kind')=='in' else 'Move-out';rows=''
+    i=DB['inspections'][iid];out=i.get('kind')=='out';kind='Move-out' if out else 'Move-in';rows='';st=i.get('status')
     for it in i.get('items',[]):
         lab,cls=COND.get(it.get('cond'),('Not checked','grey'))
         rows+=('<div class="li" style="display:block"><div class="row"><b>'+E(it.get('room'))+'</b><span class="pill '+cls+'">'+lab+'</span></div>'
@@ -762,12 +788,21 @@ def t_inspection(tid,iid):
                +('<div class="photos">'+''.join('<a href="/t/file/'+E(p)+'"><img src="/t/file/'+E(p)+'" alt="Photo of '+E(it.get('room'))+'"></a>' for p in it.get('photos',[]))+'</div>' if it.get('photos') else '')+'</div>')
     head=('<div class="kv"><span>Date</span><span>'+dl(i.get('date'))+'</span><span>House</span><span>'+E(unit_label(DB['tenants'][tid]))+'</span></div>'
           +('<div style="margin-top:8px">'+E(i.get('notes')).replace('\n','<br>')+'</div>' if i.get('notes') else ''))
-    if i.get('status')=='sent':
-        foot=card(ico('check')+'Is this right?','<form data-post="/t/act"><input type="hidden" name="what" value="inspection"><input type="hidden" name="id" value="'+E(iid)+'"><input type="hidden" name="action" value="ack">'
-            '<label class="f" for="ia">Comment (optional)</label><textarea id="ia" name="text" rows="2" maxlength="1000" placeholder="e.g. The bathroom tap was already loose"></textarea>'
-            '<button class="btn full" style="margin-top:12px">'+ico('check',18)+'I confirm this report</button></form>')
-    else:foot=card('','<div class="sub">You confirmed this report on '+dlt(i.get('ackAt'))+'.'+(' Your comment: '+E(i.get('ackText')) if i.get('ackText') else '')+'</div>')
-    return tpage(tid,'me',kind+' inspection',card(ico('clipboard')+'Report',head)+card(ico('home')+'Room by room',rows or '<div class="empty">No items.</div>')+foot,back='/me')
+    body=card(ico('clipboard')+'Report',head)
+    if out:
+        D=[it for it in i.get('items',[]) if it.get('cond')=='damaged'];tot=sum(num(it.get('charge')) for it in D)
+        if D:body+=card(ico('alert')+'Damage found','<div class="sub" style="margin-bottom:6px">'+('%s will be taken from your deposit.'%kes(tot) if tot else 'Your landlord found this damage.')+'</div>'
+                        +''.join(line('alert','bad',it.get('room'),it.get('note') or '',kes(num(it.get('charge'))) if num(it.get('charge')) else '') for it in D),'act')
+        else:body+=card(ico('check')+'No damage found','<div class="sub">Your deposit is refunded less any unpaid rent and bills.</div>','okc')
+    body+=card(ico('home')+'Room by room',rows or '<div class="empty">No items.</div>')
+    if st=='sent':
+        yes='I acknowledge' if out else 'I confirm this report'
+        body+=card(ico('check')+('Before you leave' if out else 'Is this right?'),'<form data-post="/t/act"><input type="hidden" name="what" value="inspection"><input type="hidden" name="id" value="'+E(iid)+'">'
+            '<label class="f" for="ia">If you disagree, say why</label><textarea id="ia" name="text" rows="2" maxlength="1000" placeholder="e.g. The bathroom tap was already loose when I moved in"></textarea>'
+            '<button class="btn full" style="margin-top:12px" name="action" value="ack">'+ico('check',18)+yes+'</button><button class="btn ghost full" style="margin-top:8px" name="action" value="question">Question it</button>'+wa_hint()+'</form>')
+    elif st=='questioned':body+=card(ico('help')+'You questioned this report','<div class="sub">You said: '+E(i.get('question'))+'</div><div class="sub" style="margin-top:6px">Your landlord will check it and send it to you again.</div>')
+    else:body+=card('','<div class="sub">You '+('acknowledged' if out else 'confirmed')+' this report on '+dlt(i.get('ackAt'))+'.'+(' Your comment: '+E(i.get('ackText')) if i.get('ackText') else '')+'</div>')
+    return tpage(tid,'me',kind+' inspection',body,back='/me')
 def t_me(tid):
     t=DB['tenants'][tid];s=ST();unit=unit_label(t);cur=today().strftime('%Y-%m')
     prof=('<div class="row" style="justify-content:flex-start;gap:14px"><span class="ic ok" style="width:56px;height:56px;border-radius:50%;font-weight:800;font-size:20px">'+E(initials(t.get('name')))+'</span>'
@@ -785,8 +820,8 @@ def t_me(tid):
              +('<span>Refund due</span><span>'+kes(num(mo.get('refund')))+'</span>' if num(mo.get('still'))<=0 else '<span>Still to pay</span><span>'+kes(num(mo.get('still')))+'</span>')+'</div>')
         rs=mo.get('refundSent')
         if rs:dh+='<div class="late ok" style="margin-top:10px">Refund sent on '+dl(rs.get('date'))+(' · '+E(rs.get('ref')) if rs.get('ref') else '')+'</div>'
-    I=sorted([(k,i) for k,i in DB['inspections'].items() if i.get('tenantId')==tid and i.get('status') in('sent','acknowledged')],key=lambda x:x[1].get('date',''),reverse=True)
-    ins=''.join(line('clipboard','warn' if i.get('status')=='sent' else 'ok',('Move-in' if i.get('kind')=='in' else 'Move-out')+' inspection',dl(i.get('date'))+(' · needs your answer' if i.get('status')=='sent' else ' · confirmed'),'','/inspection/'+k) for k,i in I)
+    I=sorted([(k,i) for k,i in DB['inspections'].items() if i.get('tenantId')==tid and i.get('status') in('sent','acknowledged','questioned')],key=lambda x:x[1].get('date',''),reverse=True)
+    ins=''.join(line('clipboard',{'sent':'warn','questioned':'bad'}.get(i.get('status'),'ok'),('Move-in' if i.get('kind')=='in' else 'Move-out')+' inspection',dl(i.get('date'))+{'sent':' · needs your answer','questioned':' · you questioned it'}.get(i.get('status'),' · confirmed'),'','/inspection/'+k) for k,i in I)
     docs=''.join(line('file','vio',d.get('label') or 'Document',(d.get('name') or '')+(' · '+dl(d.get('added')) if d.get('added') else ''),'','/t/file/'+E(d['asset'])) for d in t.get('docs',[]) if d.get('asset'))
     wa=t.get('whatsapp') or t.get('phone') or ''
     msgs=card(ico('chat')+'Messages','<div class="sub" style="margin-bottom:4px">Alerts show on your Home page. Your landlord also sends updates to this WhatsApp number.</div>'
@@ -797,27 +832,29 @@ def t_me(tid):
         '<div><label class="f" for="p2">New PIN again</label><input id="p2" name="confirm" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></div></div>'
         '<div class="sub" style="margin-top:6px">4 to 6 digits. Your landlord will not see it.</div><button class="btn ghost full" style="margin-top:10px">Change PIN</button></form>')
     ph=p9(s.get('phone'));ll=s.get('landlord') or s.get('collector') or s.get('name') or 'Landlord'
-    cont='<div style="font-weight:800">'+E(ll)+'</div>'+('<div class="sub" style="margin-bottom:10px">'+E(s.get('phone'))+'</div><div class="btns"><a class="btn ghost" href="tel:+254'+ph+'">'+ico('phone',18)+'Call</a><a class="btn wa" href="https://wa.me/254'+ph+'?text='+quote('Hello, this is '+(t.get('name') or '')+' from House '+unit+'.')+'">'+ico('chat',18)+'WhatsApp</a></div>' if len(ph)==9 else '')
+    cont='<div style="font-weight:800">'+E(ll)+'</div>'+('<div class="sub" style="margin-bottom:10px">'+E(s.get('phone'))+'</div><div class="btns"><a class="btn ghost" href="tel:+254'+ph+'">'+ico('phone',18)+'Call</a><a class="btn wa" href="https://wa.me/254'+ph+'?text='+quote('Hello,\nThis is '+(t.get('name') or '')+' from House '+unit+'.\n')+'">'+ico('chat',18)+'WhatsApp</a></div>' if len(ph)==9 else '')
     body=(card('',prof)+card(ico('home')+'Your tenancy',ten)+card(ico('wallet')+'Your deposit',dh)
           +(card(ico('clipboard')+'Inspection reports',ins) if ins else '')
           +card(ico('file')+'Your documents',docs or '<div class="empty">No documents yet. Ask your landlord for a copy of your agreement.</div>')
           +msgs+pin+card(ico('phone')+'Your landlord',cont))
     body+='<a class="btn out full" href="/logout" style="margin:4px 0 16px">'+ico('logout',18)+'Log out</a>'
     return tpage(tid,'me','My account',body)
-def login_page(kind,msg=''):
+def login_page(kind,msg='',nxt=''):
     biz=E(ST().get('name') or 'Rent')
     if kind=='tenant':
         action,heading,foot='/login','Tenant login','Your PIN was sent to you by your landlord on WhatsApp.'
         fields=('<label class="f" for="ph">Your phone number</label><input id="ph" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XX XXX XXX" required>'
-                '<label class="f" for="pin">PIN</label><input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="6-digit PIN" required>')
+                '<label class="f" for="pin">PIN</label><input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Your PIN" required>'
+                +('<input type="hidden" name="next" value="'+E(nxt)+'">' if nxt else ''))
     else:
         action,heading,foot='/admin/login','Landlord login',''
         fields='<label class="f" for="pw">Password</label><input id="pw" name="password" type="password" autocomplete="current-password" required>'
-    return (HEAD(heading)+'<body class="plain"><div class="login"><form class="card" method="post" action="'+action+'"><div class="logo">'+ico('home',30)+'</div>'
+    return (HEAD(heading)+'<body class="plain"><div class="login"><form class="card" method="post" action="'+action+'" onsubmit="if(location.hash)this.action+=location.hash"><div class="logo">'+ico('home',30)+'</div>'
             '<div style="text-align:center"><div class="sub" style="font-weight:700">'+biz+'</div><h1 style="margin:2px 0 14px;font-size:22px">'+heading+'</h1></div>'
             +('<div class="err" role="alert">'+E(msg)+'</div>' if msg else '')+fields+'<button class="btn full" style="margin-top:16px">Log in</button>'
             +('<p class="sub" style="text-align:center;margin:12px 0 0">'+foot+'</p>' if foot else '')+'</form></div>'+TJS+'</body></html>')
-def tenant_login(msg=''):return login_page('tenant',msg)
+def tenant_login(msg='',nxt=''):return login_page('tenant',msg,nxt)
+def safe_next(x):return x if re.fullmatch(r'/(?![/\\])[\w\-./?=&%#]*',x or '') else '/'
 def admin_login(msg=''):return login_page('admin',msg)
 def sniff(raw):
     if raw[:4]==b'%PDF':return 'application/pdf'
@@ -830,7 +867,7 @@ def tenant_files(tid):
     for r in DB['requests'].values():
         if r.get('tenantId')==tid:F|={x for x in [r.get('photo')]+list(r.get('photos') or []) if x}
     for i in DB['inspections'].values():
-        if i.get('tenantId')==tid and i.get('status') in('sent','acknowledged'):
+        if i.get('tenantId')==tid and i.get('status') in('sent','acknowledged','questioned'):
             for it in i.get('items',[]):F|=set(it.get('photos') or [])
     return F
 def keep_answers(c,i,new):
@@ -847,8 +884,9 @@ def keep_answers(c,i,new):
             last=extra[-1]
             if rkind(old)=='notice' and last.get('status') in('accepted','withdrawn'):new['status']=old.get('status');new['moveDate']=old.get('moveDate')
     elif c=='inspections':
-        if old.get('status')=='acknowledged' and new.get('status')=='sent' and old.get('sentAt')==new.get('sentAt'):
-            new.update(status='acknowledged',ackAt=old.get('ackAt'),ackText=old.get('ackText'))
+        if old.get('status') in('acknowledged','questioned') and new.get('status')=='sent' and old.get('sentAt')==new.get('sentAt'):
+            for k_ in('status','ackAt','ackText','question','qAt'):
+                if k_ in old:new[k_]=old[k_]
     elif c=='tenants':
         if old.get('whatsapp') and 'whatsapp' not in new:new['whatsapp']=old['whatsapp']
     return new
@@ -1027,19 +1065,33 @@ class H(BaseHTTPRequestHandler):
         sec='; Secure' if s.headers.get('X-Forwarded-Proto')=='https' else ''
         s.go(to,f'sid={sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200{sec}')
     def tunnel(s):return bool(s.headers.get('Cf-Connecting-Ip') or s.headers.get('Cf-Ray'))  # came in through Cloudflare, not the house Wi-Fi
+    def outside(s,p):
+        """A request from the internet: True when it was answered (refused), False when the landlord may go on."""
+        if not s.tunnel():return False
+        if not(REMOTE and (p=='/admin' or p.startswith(('/admin/','/api/','/_blob/')) or p in('/icon-192.png','/icon-512.png','/apple-touch-icon.png'))):
+            s.send(HEAD('House Wi-Fi only')+'<body class="plain"><div class="login"><div class="card" style="max-width:380px"><h1 style="font-size:20px;margin:0 0 8px">Open this on the house Wi-Fi</h1><div class="sub">The tenant app works only on the house Wi-Fi.</div></div></div></body></html>',404);return True
+        if not s.headers.get('Cf-Access-Jwt-Assertion'):
+            s.send('Turn on Cloudflare Access for this address first (Zero Trust > Access > Applications).',403,'text/plain; charset=utf-8');return True
+        return False
     def body(s,limit=15_000_000):
         n=int(s.headers.get('Content-Length') or 0)
         if n>limit:raise ValueError('too large')
         return s.rfile.read(n)
     def do_GET(s):
-        if s.tunnel():return s.send('Not found',404)  # from the internet only the M-Pesa confirmation is accepted
-        u=s.who();p=s.path.split('?')[0];HOST[0]=("https" if s.headers.get("X-Forwarded-Proto")=="https" else "http")+"://"+s.headers.get("Host","")
+        p=s.path.split('?')[0]
+        if s.outside(p):return  # from the internet: the landlord app behind Cloudflare Access, nothing else
+        if not s.tunnel():remember_portal(s.headers.get('Host',''));HOST[0]=("https" if s.headers.get("X-Forwarded-Proto")=="https" else "http")+"://"+s.headers.get("Host","")
+        u=s.who()
         with LOCK:
             tenant=u in DB['tenants']
             if p=='/manifest.webmanifest':return s.send(manifest(),type='application/manifest+json')
             if p in('/icon-192.png','/icon-512.png','/apple-touch-icon.png') and os.path.exists(ROOT+p):
                 return s.send(open(ROOT+p,'rb').read(),type='image/png',hdr={'Cache-Control':'public, max-age=86400'})
-            if p=='/':return s.send(t_home(u) if tenant else tenant_login())
+            if p=='/':return s.send(t_home(u) if tenant else tenant_login('',safe_next((parse_qs(s.path.split('?',1)[1]).get('next') or [''])[0] if '?' in s.path else '')))
+            m=re.fullmatch(r'/r/(\w+)',p)
+            if m:
+                if not tenant:return s.go('/?next='+quote(p,safe=''))
+                return s.go('/requests#r-'+m[1] if DB['requests'].get(m[1],{}).get('tenantId')==u else '/requests')
             m=re.fullmatch(r'/t/pay/(\w+)',p)
             if m:
                 if not tenant:return s.js({'error':'Please log in again'},401)
@@ -1050,13 +1102,13 @@ class H(BaseHTTPRequestHandler):
             if p=='/logout':
                 return s.go('/','sid=; Path=/; Max-Age=0')
             if p in('/pay','/bills','/receipts','/repairs','/requests','/me','/statement') or re.match(r'/(bill|receipt|t/file|req|inspection)/',p):
-                if not tenant:return s.go('/')
+                if not tenant:return s.go('/?next='+quote(s.path,safe=''))
                 q=parse_qs(s.path.split('?',1)[1]) if '?' in s.path else {}
                 if p=='/pay':return s.send(t_pay(u))
                 if p=='/bills':return s.send(t_bills(u))
                 if p=='/receipts':return s.go('/pay#receipts')
                 if p=='/repairs':return s.go('/requests')
-                if p=='/requests':return s.send(t_requests(u,(q.get('sent') or [''])[0]))
+                if p=='/requests':return s.send(t_requests(u,(q.get('sent') or [''])[0],(q.get('wa') or [''])[0]=='1'))
                 if p=='/me':return s.send(t_me(u))
                 if p=='/statement':return s.send(t_statement(u,q))
                 if p=='/req/repair':return s.send(t_req_repair(u))
@@ -1064,7 +1116,7 @@ class H(BaseHTTPRequestHandler):
                 if p=='/req/moretime':return s.send(t_req_moretime(u))
                 if p=='/req/question':return s.send(t_req_question(u,(q.get('about') or [''])[0]))
                 m=re.fullmatch(r'/inspection/(\w+)',p);i=DB['inspections'].get(m[1]) if m else None
-                if i and i.get('tenantId')==u and i.get('status') in('sent','acknowledged'):return s.send(t_inspection(u,m[1]))
+                if i and i.get('tenantId')==u and i.get('status') in('sent','acknowledged','questioned'):return s.send(t_inspection(u,m[1]))
                 m=re.fullmatch(r'/bill/(\d{4}-\d{2})',p);t=DB['tenants'][u]
                 if m and (t.get('moveIn') or '9')[:7]<=m[1]<=today().strftime('%Y-%m'):return s.send(t_bill(u,m[1]))
                 m=re.fullmatch(r'/receipt/([\w.~:@+-]+)',p)
@@ -1075,7 +1127,7 @@ class H(BaseHTTPRequestHandler):
                 return s.send(tpage(u,'',"Not found",card('','<div class="empty">That page isn’t available.</div><a class="btn ghost full" href="/">Go home</a>')),404)
             if p=='/admin':
                 if u!='*':return s.send(admin_login())
-                return s.send(open(ROOT+'/app.html',encoding='utf-8').read().replace('<head>','<head>'+SHIM,1))
+                return s.send(open(ROOT+'/app.html',encoding='utf-8').read().replace('<head>','<head>'+SHIM.replace('window.RENT_SERVER=true;','window.RENT_SERVER=true;window.RENT_PORTAL='+json.dumps(portal_url())+';'),1))
             if u!='*':return s.send('Login required',401)
             if p=='/admin/pins':return s.send(pins_page())
             if p=='/api/db':return s.js(DB)
@@ -1113,7 +1165,7 @@ class H(BaseHTTPRequestHandler):
             rid='q'+secrets.token_hex(6)
             DB['requests'][rid]={'tenantId':u,'unitId':t.get('unitId',''),'kind':'repair','cat':cat,'text':text,'photo':pid,'status':'open','date':str(today()),'created':at,'ts':time.time(),'updates':[{'at':at,'status':'open','note':'','by':'tenant'}]}
             commit()
-        return s.js({'ok':True,'id':rid})
+        return s.js({'ok':True,'id':rid,'wa':wa_link(req_msg(t,DB['requests'][rid],rid))})
     def tenant_pay(s,u,raw):
         if u not in DB['tenants']:return s.js({'error':'Please log in again'},401)
         if s.headers.get('X-T')!='1':return s.js({},403)
@@ -1168,39 +1220,49 @@ class H(BaseHTTPRequestHandler):
                 rec.update(about=str(f.get('about') or '')[:120])
             else:return s.js({'error':'Something went wrong — try again'},400)
             DB['requests'][rid]=rec;commit()
-        return s.js({'ok':True,'id':rid,'go':'/requests?sent='+rid})
+        return s.js({'ok':True,'id':rid,'go':'/requests?sent='+rid,'wa':wa_link(req_msg(t,rec,rid))})
     def tenant_act(s,u,f):
         what=f.get('what');action=f.get('action');i=str(f.get('id') or '');text=str(f.get('text') or '').strip()[:1000]
         with LOCK:
-            at=now().isoformat(timespec='seconds')
+            at=now().isoformat(timespec='seconds');t=DB['tenants'][u]
+            def done(msg,body,path):return s.js({'msg':msg,'reload':True,'wa':wa_link(from_tenant(t,body,path))})
             if what=='inspection':
                 ins=DB['inspections'].get(i)
                 if not ins or ins.get('tenantId')!=u:return s.js({'error':'Not found'},404)
-                if ins.get('status')!='sent':return s.js({'error':'This report is already confirmed.'},409)
+                if ins.get('status')!='sent':return s.js({'error':'This report has already been answered.'},409)
+                kind='move-out' if ins.get('kind')=='out' else 'move-in'
+                if action=='question':
+                    if not text:return s.js({'error':'Say what is wrong, then tap Question it'},400)
+                    ins.update(status='questioned',question=text,qAt=at);commit()
+                    return done('Sent — your landlord will check it','I have questioned my '+kind+' inspection report:\n'+text,'#inspection/'+i)
                 ins.update(status='acknowledged',ackAt=at,ackText=text);commit()
-                return s.js({'msg':'Thank you — your landlord can see that you confirmed it','reload':True})
+                return done('Thank you — your landlord can see your answer',('I have checked my move-out inspection report and I acknowledge it.' if kind=='move-out' else 'I have confirmed my move-in inspection report.')+('\nMy comment: '+text if text else ''),'#inspection/'+i)
             r=DB['requests'].get(i)
             if not r or r.get('tenantId')!=u:return s.js({'error':'Not found'},404)
             if what=='damage':
-                d=r.get('damage') or {}
+                d=r.get('damage') or {};what_=kes(num(d.get('share')))+' ('+(r.get('cat') or 'repair')+')'
                 if d.get('status')!='awaiting':return s.js({'error':'This charge has already been answered.'},409)
                 if action=='question':
                     if not text:return s.js({'error':'Say why you disagree, then tap Question it'},400)
                     d.update(status='questioned',question=text,qAt=at);r.setdefault('updates',[]).append({'at':at,'status':'question','note':text,'by':'tenant'})
+                    body='I have questioned the repair charge of '+what_+':\n'+text
                 elif action=='ack':
                     if d.get('via')=='bill':
                         cid='r_'+i;DB['charges'][cid]={'tenantId':u,'desc':'Repair (tenant): '+(d.get('reason') or r.get('cat') or 'damage'),'amount':num(d.get('share')),'date':str(today()),'auto':'r','req':i};d['chargeId']=cid
                     d.update(status='acknowledged',ackAt=at,ackText=text);r.setdefault('updates',[]).append({'at':at,'status':'ack','note':text,'by':'tenant'})
+                    body='I have acknowledged the repair charge of '+what_+'.\nIt '+('can be taken from my deposit.' if d.get('via')=='deposit' else 'will be added to my bill.')+('\nMy comment: '+text if text else '')
                 else:return s.js({'error':'Something went wrong — try again'},400)
                 r['damage']=d;commit()
-                return s.js({'msg':'Thank you — your landlord can see your answer','reload':True})
+                return done('Thank you — your landlord can see your answer',body,'#requests/'+i)
             if what=='notice' and rkind(r)=='notice':
                 if action=='agree' and r.get('status')=='changed':
                     r.update(status='accepted',moveDate=r.get('proposedDate'));r.setdefault('updates',[]).append({'at':at,'status':'accepted','note':'You agreed to '+dl(r.get('proposedDate')),'by':'tenant'})
+                    body='I agree to move out on '+dl(r.get('moveDate'))+'.'
                 elif action=='withdraw' and r.get('status') in('sent','accepted','changed'):
                     r['status']='withdrawn';r.setdefault('updates',[]).append({'at':at,'status':'withdrawn','note':'','by':'tenant'})
+                    body='I have withdrawn my notice to move out. I will stay in the house.'
                 else:return s.js({'error':'This notice cannot be changed now.'},409)
-                commit();return s.js({'msg':'Done — your landlord can see it','reload':True})
+                commit();return done('Done — your landlord can see it',body,'#requests/'+i)
         return s.js({'error':'Something went wrong — try again'},400)
     def tenant_pin(s,u,f):
         cur,new=str(f.get('current') or ''),str(f.get('new') or '')
@@ -1235,7 +1297,7 @@ class H(BaseHTTPRequestHandler):
         m=re.fullmatch(r'/pay/cb/(\w+)',p)
         if m and method=='POST' and mp_on() and hmac.compare_digest(m[1],mp_cb_token()):return s.mp_cb(raw)
         if m:return s.send('Not found',404)
-        if s.tunnel():return s.send('Not found',404)
+        if s.outside(p):return
         if p in('/login','/admin/login'):
             f={k:v[0] for k,v in parse_qs(raw.decode()).items()};admin=p=='/admin/login'
             keys=[ip,'admin' if admin else p9(f.get('phone'))]
@@ -1245,9 +1307,9 @@ class H(BaseHTTPRequestHandler):
                     if hmac.compare_digest(hp(f.get('password',''),ADMIN['salt']),ADMIN['hash']):return s.start('*','/admin')
                 else:
                     for tid,t in DB['tenants'].items():
-                        if can_login(t) and p9(t.get('phone'))==keys[1] and tid in PINS and pin_ok(tid,f.get('pin','')):return s.start(tid,'/')
+                        if can_login(t) and p9(t.get('phone'))==keys[1] and tid in PINS and pin_ok(tid,f.get('pin','')):return s.start(tid,safe_next(f.get('next','')))
                 for k in keys:FAIL.setdefault(k,[]).append(time.time())
-            return s.send(admin_login('Wrong password') if admin else tenant_login('Wrong phone number or PIN'))
+            return s.send(admin_login('Wrong password') if admin else tenant_login('Wrong phone number or PIN',safe_next(f.get('next',''))))
         if p=='/t/request' and method=='POST':return s.tenant_request(u,raw)
         if p=='/t/pay' and method=='POST':return s.tenant_pay(u,raw)
         if p in('/t/req','/t/act','/t/pin','/t/whatsapp') and method=='POST':

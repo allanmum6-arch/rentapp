@@ -14,8 +14,8 @@ Landlord app at `/admin`; tenants log in at `/` with their phone number and PIN.
 - **Repairs the tenant caused:** choose who pays (you, tenant or split). The tenant's share is charged only after they acknowledge it in their app, or they can question it. It goes on their bill or is taken from the deposit at move-out. The repair cost is recorded as your expense.
 - **Notice to move out:** the tenant picks a date at least one notice period away (from the tenancy agreement). You accept it or suggest another date, book the inspection, then *Move out* fills the deposit deductions.
 - **More time to pay:** if you approve, no late fee for that month before the agreed date.
-- **Inspections:** move-in and move-out checklists, room by room, with photos. The tenant confirms the report in their app.
-- **Alerts:** in the app for tenants and landlord; after each action the landlord app offers a ready WhatsApp message. Tenants can also send their request to you on WhatsApp.
+- **Inspections:** move-in and move-out checklists, room by room, with photos. The tenant confirms the report in their app, or questions it. At move-out the tenant sees the damage found (or *No damage found*) and what comes from the deposit, and acknowledges it before leaving; *Move out* shows whether they have.
+- **One tap, app and WhatsApp:** saving an update puts it in the tenant's app and opens WhatsApp with the message ready, with a link to that exact item. Tenants' reports and answers reach your app and open WhatsApp to you in the same way. If a phone blocks it, a WhatsApp button is shown instead. More → Business details can switch one tap off, so the message is shown first. Notices open WhatsApp to pick your tenants' group; rent reminders also show in the tenant's app.
 - **Leak alert** when a house uses at least twice its usual water.
 - **Backup:** More → Backup downloads one file with all records, PINs, photos and documents; *Restore from backup* puts it back (the replaced records are kept in `RENT_DATA/backup/`).
 
@@ -40,6 +40,17 @@ Environment variables:
 - Records are kept in `RENT_DATA`, outside the app folder, so new versions of the app never touch them. Daily copies go to `RENT_DATA/backup/`.
 - To change the landlord password, edit `ADMIN_PASSWORD` and restart the deployment.
 - Records, PINs and passwords are never stored in this repository.
+
+## Opening the landlord app away from home (optional)
+
+Tenants always use the house Wi-Fi. To open the landlord app from anywhere, it goes through your Cloudflare Tunnel with Cloudflare Access in front:
+
+1. Cloudflare Zero Trust → Networks → Tunnels → your tunnel → *Public hostname* → add `rent.medsuite.co.ke`, service `HTTP`, URL `localhost:8910`.
+2. Zero Trust → Access → Applications → *Add* → *Self-hosted* → `rent.medsuite.co.ke`, with a policy that allows only your email (one-time PIN).
+3. In Homedroid add the environment variable `RENT_REMOTE_URL` = `https://rent.medsuite.co.ke` and restart.
+4. Open `https://rent.medsuite.co.ke/admin` → email code → landlord password.
+
+From the internet only the landlord app answers (`/admin`, its data and photos), and only when Cloudflare Access has checked you; tenant pages say they work on the house Wi-Fi only. Tenants' WhatsApp messages then link to this address. Without `RENT_REMOTE_URL` nothing is reachable from outside except the M-Pesa confirmation.
 
 ## M-Pesa prompt (Buy Goods till)
 
