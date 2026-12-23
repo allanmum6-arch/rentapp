@@ -81,6 +81,15 @@ td.n,th.n{text-align:right;white-space:nowrap}
 pre.copy{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;font:13px/1.45 Inter,sans-serif;margin:8px 0}
 .doc{background:#fff;color:#17201a;border:1px solid var(--line);border-radius:12px;padding:16px;margin:8px 0;font-size:13.5px}.doc .h{border-bottom:2px solid #1d7a4b;padding-bottom:8px;margin-bottom:10px}.doc .bn{font-weight:700;font-size:16px}.doc .sm{font-size:11.5px;color:#5d6a62}.doc .ti{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:10px}.doc .ti b{color:#1d7a4b;font-size:15px;letter-spacing:.04em}.doc table td{border-color:#e2e6e2}.doc .big{background:#e6f2ea;border-radius:8px;padding:10px 12px;margin:10px 0;display:flex;justify-content:space-between;align-items:center}.doc .big b{font-size:18px}.doc .sig{margin-top:22px;display:flex;justify-content:space-between;gap:20px;font-size:12px;color:#5d6a62}.doc .sig div{flex:1;border-top:1px solid #9aa59e;padding-top:4px}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px}.kv span:nth-child(odd){color:var(--mute)}
+nav a{position:relative}.nb{position:absolute;top:0;left:calc(50% + 6px);background:var(--bad);color:#fff;border-radius:99px;font-size:10px;font-weight:700;padding:0 5px;line-height:16px;min-width:16px}.nb:empty{display:none}
+.step{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin-bottom:10px}.step .main{flex:1;min-width:0}.step .m{font-size:12.5px;color:var(--mute)}
+.sn{width:30px;height:30px;border-radius:50%;background:var(--acc2);color:var(--acc);display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}.sn.ok{background:var(--acc);color:#fff}
+.dotg{width:9px;height:9px;border-radius:50%;background:var(--acc);flex:none}
+.photos{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.photos img{width:76px;height:76px;object-fit:cover;border-radius:10px;display:block}
+.ph{position:relative}.ph .x{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer;line-height:1}
+.dmgbox{margin-top:8px;padding:10px;border:1px dashed var(--line);border-radius:10px}
+.btn.bad{background:var(--bad);border-color:var(--bad)}
+.hl{outline:2px solid var(--acc);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -91,10 +100,10 @@ pre.copy{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);
 <main id="main"></main>
 <nav id="nav">
   <a href="#home" data-v="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg>Home</a>
-  <a href="#tenants" data-v="tenants"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 010 8M22 21c0-3-2-5-4-5.5"/></svg>Tenants</a>
-  <a href="#payments" data-v="payments"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Payments</a>
-  <a href="#expenses" data-v="expenses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 6H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>Expenses</a>
-  <a href="#more" data-v="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>Settings</a>
+  <a href="#month" data-v="month"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h2M8 17h5"/></svg>Month</a>
+  <a href="#requests" data-v="requests"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8.5 8.5 0 01-12.5 7.5L3 21l1.6-5A8.5 8.5 0 1121 12z"/></svg>Requests<span class="nb" id="nb"></span></a>
+  <a href="#people" data-v="people"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 010 8M22 21c0-3-2-5-4-5.5"/></svg>People</a>
+  <a href="#more" data-v="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>More</a>
 </nav>
 <div id="modalRoot"></div>
 
@@ -118,8 +127,8 @@ const intl=s=>{const p=phone9(s);return p.length===9?'254'+p:''};
 const CUR=mk(today());
 
 const DEFAULTS={name:'Rent Collection',address:'',phone:'',pin:'',dueDay:5,collector:'',waterRate:0,elecRate:0,garbage:0,paper:58,taxRate:7.5,penaltyAmt:0,penaltyDay:10,rentCycle:'movein',pay:'',reminder:'Hello {name}, this is a reminder that your rent balance for {unit} is {balance} as at {month}. Kindly pay via {pay}. Thank you.',receiptFooter:'Thank you for your payment.'};
-const COLS=['units','tenants','payments','charges','readings','expenses','notices','requests'];
-const S={units:{},tenants:{},payments:{},charges:{},readings:{},expenses:{},notices:{},requests:{},settings:{...DEFAULTS}};
+const COLS=['units','tenants','payments','charges','readings','expenses','notices','requests','inspections'];
+const S={units:{},tenants:{},payments:{},charges:{},readings:{},expenses:{},notices:{},requests:{},inspections:{},settings:{...DEFAULTS}};
 let AS=null,expMonth=CUR,DL=null,lastR=0,mode='loading',db=null,canWrite=true,view='home',month=CUR,q='',payMonth=CUR;
 const LS='rentapp.v1';
 
@@ -221,7 +230,7 @@ const occupant=uid_=>Object.entries(S.tenants).find(([,t])=>t.unitId===uid_&&!t.
 
 /* ---------- render ---------- */
 let raf=0;function schedule(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;render()})}
-function route(){const h=(location.hash||'#home').slice(1);view=['home','tenants','payments','units','expenses','more'].includes(h)?h:'home'}
+function route(){const h=(location.hash||'#home').slice(1);view=['home','month','requests','people','more','expenses','units'].includes(h)?h:({tenants:'people',payments:'month'}[h]||'home')}
 window.addEventListener('hashchange',()=>{route();render();scrollTo(0,0)});
 function render(){
   buildIndex();
@@ -229,50 +238,16 @@ function render(){
   if(mode==='cloud'){m.textContent=canWrite?'Synced':'View only';m.className='chip'+(canWrite?'':' warn')}
   else if(mode==='local'){m.textContent='This device only';m.className='chip warn'}
   $('#bizName').textContent=S.settings.name||'Rent Collection';
-  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===view||(view==='units'&&a.dataset.v==='more')));
-  const V={home:vHome,tenants:vTenants,payments:vPayments,units:vUnits,expenses:vExpenses,more:vMore}[view];
+  const tab={expenses:'more',units:'people'}[view]||view;
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===tab));
+  const nb=document.getElementById('nb');if(nb){const n=Object.values(S.requests).filter(r=>needsMe(r)||brokenPromise(r)).length;nb.textContent=n?String(n):''}
+  const V={home:vHome,month:vMonth,requests:vRequests,people:vPeople,units:vUnits,expenses:vExpenses,more:vMore}[view];
   $('#main').innerHTML=(mode==='loading'?'<div class="empty">Loading your records…</div>':V());
   const s=$('#q');if(s&&document.activeElement!==s&&q){s.value=q}
 }
 
 function monthNav(cur,fn){return `<div class="monthnav"><button class="iconbtn" onclick="App.${fn}(-1)">‹</button><b>${mLabel(cur)}</b><button class="iconbtn" onclick="App.${fn}(1)">›</button></div>`}
 
-function vHome(){
-  const T=tenantsSorted();
-  if(!Object.keys(S.units).length&&!T.length)return `<div class="card"><h3 style="margin:0 0 6px">Welcome 👋</h3><p class="muted" style="margin:0 0 12px">Add your houses in Settings → Houses, then add tenants.</p><div class="btns"><button class="btn p" onclick="App.unitForm()">Add first house</button></div></div>`;
-  const M=month;let due=0,owe=0,nOwe=0;
-  T.forEach(([id,t])=>{const i=monthInfo(id,M);if(activeIn(t,M)||i.bf>0)due+=Math.max(0,i.bf+i.due);if(i.end>0){owe+=i.end;nOwe++}});
-  const got=Object.values(S.payments).filter(p=>mk(p.date)===M).reduce((a,p)=>a+num(p.amount),0);
-  const spent=Object.values(S.expenses).filter(e=>mk(e.date)===M).reduce((a,e)=>a+num(e.amount),0);
-  const net=got-spent,rate=due?Math.min(100,Math.round(got/due*100)):0;
-  const U=Object.keys(S.units),vac=U.filter(u=>!T.some(([,t])=>t.unitId===u&&activeIn(t,M)));
-  // to-do
-  const todo=[];
-  const openRq=Object.values(S.requests).filter(r=>(r.status||'open')!=='fixed').sort((a,b)=>String(b.created||'').localeCompare(String(a.created||'')));
-  if(openRq.length){const r=openRq[0],t=S.tenants[r.tenantId]||{};todo.push({i:'🔧',t:`${openRq.length} repair request${openRq.length===1?'':'s'} to deal with`,s:`${unitShort(r.unitId||t.unitId)} · ${r.cat||'Repair'}${r.text?': '+r.text.slice(0,40):''}`,a:"App.repairs('open')"})}
-  const metered=U.filter(u=>{const x=S.units[u];return (x.water!==false||x.elec!==false)&&T.some(([,t])=>t.unitId===u&&activeIn(t,M))});
-  const readDone=metered.filter(u=>{const r=S.readings[u+'_'+M];return r&&(r.wCur!==''||r.eCur!=='')}).length;
-  if(metered.length&&readDone<metered.length)todo.push({i:'💧',t:'Take meter readings',s:`${readDone} of ${metered.length} houses done`,a:"App.readings()"});
-  todo.push({i:'🧾',t:`Send ${mLabel(M).split(' ')[0]} bills`,s:`${T.filter(([,t])=>activeIn(t,M)).length} tenants`,a:"App.billsAll()"});
-  if(nOwe)todo.push({i:'⏰',t:`Remind ${nOwe} tenant${nOwe===1?'':'s'} who owe`,s:KES(owe)+' outstanding',a:"App.remindAll()"});
-  if(num(S.settings.penaltyAmt)){const n=lateList(M).length;if(n)todo.push({i:'⚠️',t:`Late fees for ${n} tenant${n===1?'':'s'}`,s:`unpaid ${graceDays()} days after due date`,a:"App.lateFees()"})}
-  const PM=addM(M,-1),rt=num(S.settings.taxRate);
-  if(rt>0&&!S.expenses['mri_'+PM]){const g=Object.values(S.payments).filter(p=>mk(p.date)===PM).reduce((a,p)=>a+num(p.amount),0),o=Object.values(S.charges).filter(c=>mk(c.date)===PM&&c.auto!=='p').reduce((a,c)=>a+num(c.amount),0),tx=Math.round(Math.max(0,g-o)*rt)/100;if(tx>0)todo.push({i:'🏛',t:`Pay ${mLabel(PM).split(' ')[0]} rental tax`,s:`${KES(tx)} · due 20 ${mLabel(M).split(' ')[0]}`,a:`App.goTax('${PM}')`})}
-  if(vac.length)todo.push({i:'🏠',t:`${vac.length} vacant: ${vac.map(u=>unitShort(u)).join(', ')}`,s:'Add a tenant when let',a:"location.hash='units'"});
-  return monthNav(M,'shiftMonth')+`
-  <div class="card">
-    <div class="row between"><div><div class="small muted">Collected</div><div style="font-size:24px;font-weight:700;letter-spacing:-.02em">${KES(got)}</div></div><div style="text-align:right"><div class="small muted">of ${KES(due)}</div><div style="font-size:24px;font-weight:700">${rate}%</div></div></div>
-    <div class="bar" style="height:8px"><i style="width:${rate}%"></i></div>
-  </div>
-  <div class="grid">
-    <div class="stat" onclick="location.hash='payments'" style="cursor:pointer"><div class="k">Still owed</div><div class="v ${owe>0?'pos':''}">${KES(owe)}</div><div class="s">${nOwe} tenant${nOwe===1?'':'s'}</div></div>
-    <div class="stat" onclick="location.hash='expenses'" style="cursor:pointer"><div class="k">${net>=0?'Profit':'Loss'}</div><div class="v ${net>=0?'neg':'pos'}">${KES(Math.abs(net))}</div><div class="s">after ${KES(spent)} expenses</div></div>
-  </div>
-  <div class="btns" style="margin-bottom:4px"><button class="btn" style="flex:1;justify-content:center" onclick="App.readings()">💧 Meter readings</button><button class="btn" style="flex:1;justify-content:center" onclick="App.billsAll()">🧾 Bills</button><button class="btn" style="flex:1;justify-content:center" onclick="App.chargeForm()">＋ Charge</button></div>
-  <div class="btns" style="margin-bottom:4px"><button class="btn" style="flex:1;justify-content:center" onclick="App.notices()">📣 Notices</button><button class="btn" style="flex:1;justify-content:center" onclick="App.repairs()">🔧 Repairs${openRq.length?' ('+openRq.length+')':''}</button></div>
-  <h2>This month</h2>
-  <div class="list">${todo.map(x=>`<div class="item" onclick="${x.a}"><div style="font-size:20px;width:26px;text-align:center">${x.i}</div><div class="main"><div class="t">${esc(x.t)}</div><div class="m">${esc(x.s)}</div></div><span class="muted">›</span></div>`).join('')}</div>`;
-}
 function payItem([id,p]){const t=S.tenants[p.tenantId];return `<div class="item" onclick="App.payment('${id}')"><div class="main"><div class="t">${esc(t?t.name:'Unassigned')}</div><div class="m">${dLabel(p.date)} · ${esc(p.method||'')}${p.ref?' · '+esc(p.ref):''}</div></div><div class="amt neg">${KES(p.amount)}</div></div>`}
 
 function vTenants(){
@@ -304,7 +279,7 @@ function vPayments(){
   ${P.length?`<div class="list">${P.map(payItem).join('')}</div><p class="small muted" style="margin:-4px 2px 0">Tap a payment to see or send its receipt.</p>`:`<div class="card empty">No payments recorded for ${mLabel(M)} yet.</div>`}`;
 }
 function chargesList(){
-  const C=Object.entries(S.charges).filter(([,c])=>mk(c.date)===payMonth).sort((a,b)=>b[1].date.localeCompare(a[1].date));
+  const C=Object.entries(S.charges).filter(([,c])=>mk(c.date)===month).sort((a,b)=>b[1].date.localeCompare(a[1].date));
   if(!C.length)return'';
   return `<h2>Other charges this month</h2><div class="list">${C.map(([id,c])=>{const t=S.tenants[c.tenantId];return `<div class="item" onclick="App.chargeForm('${id}')"><div class="main"><div class="t">${esc(c.desc)}</div><div class="m">${esc(t?t.name:'')} · ${dLabel(c.date)}</div></div><div class="amt pos">${KES(c.amount)}</div></div>`}).join('')}</div>`;
 }
@@ -320,7 +295,10 @@ function vUnits(){
 
 function vMore(){
   const st=S.settings;
-  return `<div class="card row between" style="cursor:pointer" onclick="App.agrEdit()"><div><b>Tenancy agreement</b><div class="small muted">Landlord name, notice period and clause wording</div></div><span class="muted" style="font-size:22px">›</span></div>
+  const lb=st.lastBackup;
+  return `<div class="card row between" style="cursor:pointer" onclick="location.hash='expenses'"><div><b>Expenses and tax</b><div class="small muted">Money out, profit and rental income tax</div></div><span class="muted" style="font-size:22px">›</span></div>
+  ${SRV?`<div class="card"><h3 style="margin:0 0 4px">Backup</h3><p class="small muted" style="margin:0 0 10px">One file with every record, photo and document. Keep it on your laptop or Google Drive. ${lb?'Last saved '+dLabel(String(lb).slice(0,10))+'.':'Not saved yet.'}</p><div class="btns"><a class="btn sm p" href="/api/backup.zip" download>Download backup</a><label class="btn sm">Restore from backup<input type="file" accept=".zip,application/zip" hidden onchange="App.restoreZip(this)"></label></div></div>`:''}
+  <div class="card row between" style="cursor:pointer" onclick="App.agrEdit()"><div><b>Tenancy agreement</b><div class="small muted">Landlord name, notice period and clause wording</div></div><span class="muted" style="font-size:22px">›</span></div>
   <div class="card row between" style="cursor:pointer" onclick="location.hash='units'"><div><b>Houses</b><div class="small muted">${Object.keys(S.units).length} houses · rent, meters, add or remove</div></div><span class="muted" style="font-size:22px">›</span></div>
   <div class="card"><h3 style="margin:0 0 4px">Business details</h3>
   <label>Name shown on receipts</label><input id="s_name" value="${esc(st.name)}">
@@ -485,36 +463,13 @@ async function noticeSave(id){
   if(await put('notices',nid,{...old,title,body,until:v('n_u')})){toast('Saved — tenants see it when they log in');noticeShare({title,body})}
 }
 function noticeShare(n){
-  const T=tenantsSorted().filter(([,t])=>!t.moveOut&&intl(t.phone)),msg=`*${S.settings.name||'Notice'}*\n${n.title}${n.body?'\n'+n.body:''}`;
-  modal(`<h3>Also send it on WhatsApp?</h3><p class="small muted" style="margin:0 0 8px">Optional. Tap each tenant to send the notice.</p>${T.length?`<div class="list">${T.map(([,t])=>`<div class="item" style="cursor:default"><div class="main"><div class="t">${esc(unitShort(t.unitId))} · ${esc(t.name)}</div></div><a class="btn sm p" target="_blank" rel="noopener" href="https://wa.me/${intl(t.phone)}?text=${encodeURIComponent(msg)}">WhatsApp</a></div>`).join('')}</div>`:''}<div class="foot"><button class="btn p" onclick="App.notices()">Done</button></div>`);
+  const T=tenantsSorted().filter(([id,t])=>!t.moveOut&&waTo(id)),msg=`*${S.settings.name||'Notice'}*\n${n.title}${n.body?'\n'+n.body:''}`;
+  modal(`<h3>Also send it on WhatsApp?</h3><p class="small muted" style="margin:0 0 8px">Optional. Tap each tenant to send the notice.</p>${T.length?`<div class="list">${T.map(([tid_,t])=>`<div class="item" style="cursor:default"><div class="main"><div class="t">${esc(unitShort(t.unitId))} · ${esc(t.name)}</div></div><a class="btn sm p" target="_blank" rel="noopener" href="https://wa.me/${waTo(tid_)}?text=${encodeURIComponent(msg)}">WhatsApp</a></div>`).join('')}</div>`:''}<div class="foot"><button class="btn p" onclick="App.notices()">Done</button></div>`);
 }
 function noticeDel(id){confirmBox('Delete this notice?',async()=>{await del('notices',id);notices()})}
 /* ---------- repair requests from the tenant portal ---------- */
 const RQS={open:['Open','partial'],progress:['In progress','info'],fixed:['Fixed','']};
 let RQF='open';
-function repairs(f){
-  if(f)RQF=f;
-  const R=Object.entries(S.requests).sort((a,b)=>String(b[1].created||'').localeCompare(String(a[1].created||'')));
-  const st=r=>RQS[r.status]?r.status:'open',cnt=k=>R.filter(([,r])=>st(r)===k).length,L=R.filter(([,r])=>st(r)===RQF);
-  modal(`<div class="row between"><h3>Repair requests</h3><button class="iconbtn" onclick="App.close()">×</button></div>
-  <p class="small muted" style="margin:0">Tenants send these from their page. Your updates and notes show to them there.</p>
-  <div class="btns" style="margin:10px 0">${['open','progress','fixed'].map(k=>`<button class="btn sm ${RQF===k?'p':''}" onclick="App.repairs('${k}')">${RQS[k][0]} (${cnt(k)})</button>`).join('')}</div>
-  ${L.length?L.map(([id,r])=>{const t=S.tenants[r.tenantId]||{},s=st(r);return `<div class="smsrow"><div class="row between"><b>${esc(unitShort(r.unitId||t.unitId))} · ${esc(t.name||'')}</b><span class="pill ${RQS[s][1]}">${RQS[s][0]}</span></div>
-   <div class="small muted" style="margin:2px 0 6px">${esc(r.cat||'Repair')} · ${dLabel(r.date)}</div>
-   ${r.text?`<div>${esc(r.text)}</div>`:''}
-   ${r.photo?`<a href="/_blob/${esc(r.photo)}" target="_blank" rel="noopener"><img src="/_blob/${esc(r.photo)}" alt="Photo from the tenant" style="display:block;margin-top:8px;max-width:100%;max-height:220px;border-radius:10px"></a>`:''}
-   ${(r.updates||[]).slice(1).map(u=>`<div class="small" style="margin-top:6px">• ${dLabel(String(u.at||'').slice(0,10))}: ${esc(RQS[u.status]?RQS[u.status][0]:u.status)}${u.note?' — '+esc(u.note):''}</div>`).join('')}
-   <div class="btns" style="margin-top:8px">${s==='open'?`<button class="btn sm" onclick="App.rqSet('${id}','progress')">In progress</button>`:''}${s!=='fixed'?`<button class="btn sm p" onclick="App.rqSet('${id}','fixed')">Mark fixed</button>`:`<button class="btn sm" onclick="App.rqSet('${id}','open')">Reopen</button>`}<button class="btn sm" onclick="App.rqNote('${id}')">Add note</button><button class="btn sm" onclick="App.rqCost('${id}')">Record cost</button></div></div>`}).join(''):`<div class="empty">No ${RQS[RQF][0].toLowerCase()} requests.</div>`}`);
-}
-async function rqSet(id,status,note){
-  const r=S.requests[id];if(!r)return;
-  const updates=[...(r.updates||[]),{at:new Date().toISOString(),status,note:note||''}];
-  if(await put('requests',id,{...r,status,updates})){toast(status==='fixed'&&!note?'Marked fixed — the tenant can see it':'Updated — the tenant can see it');repairs()}
-}
-function rqNote(id){
-  modal(`<h3>Note to the tenant</h3><p class="small muted" style="margin:0 0 6px">They see this on their Repairs page.</p><textarea id="rq_n" rows="3" placeholder="e.g. Plumber coming Thursday morning"></textarea><div class="foot"><button class="btn" onclick="App.repairs()">Cancel</button><button class="btn p" onclick="App.rqNoteSave('${id}')">Save</button></div>`);
-}
-function rqNoteSave(id){const n=(document.getElementById('rq_n').value||'').trim();if(!n)return toast('Write a note first');const r=S.requests[id];rqSet(id,RQS[r.status]?r.status:'open',n)}
 function rqCost(id){const r=S.requests[id],t=S.tenants[r.tenantId]||{};expForm(null,{cat:'Repairs & maintenance',unitId:r.unitId||t.unitId||'',note:'Repair: '+(r.cat||'')+(r.text?' — '+r.text.slice(0,60):'')})}
 
 /* ---------- modal & toast ---------- */
@@ -582,7 +537,7 @@ function addDays(d,n){const[y,m,dd]=d.split('-').map(Number);const x=new Date(y,
 function graceDays(){return S.settings.penaltyGrace!=null&&S.settings.penaltyGrace!==''?num(S.settings.penaltyGrace):5}
 function penDateT(t,M){return addDays(dueDate(t,M),graceDays())}
 function penDate(M){return M+'-'+pad(Math.min(28,num(S.settings.penaltyDay)||10))}
-function lateList(M,all){return tenantsSorted().filter(([id,t])=>{if(!activeIn(t,M)||S.charges['p_'+id+'_'+M])return false;const d=penDateT(t,M);if(!all&&today()<=d)return false;return balanceOn(id,d)>0})}
+function lateList(M,all){return tenantsSorted().filter(([id,t])=>{if(!activeIn(t,M)||S.charges['p_'+id+'_'+M]||promised(id,M))return false;const d=penDateT(t,M);if(!all&&today()<=d)return false;return balanceOn(id,d)>0})}
 function lateFees(){
   const M=month,amt=num(S.settings.penaltyAmt);if(!amt)return toast('Set a late fee in Settings first');
   const L=lateList(M);
@@ -597,10 +552,16 @@ async function applyLate(){
 }
 /* ---------- move out ---------- */
 let MO={tid:'',rows:[]};
-function moveOut(tid){
-  const t=S.tenants[tid];MO={tid,rows:[{d:'Cleaning',a:''},{d:'Repairs / damage',a:''}]};
+function moveOut(tid,o){
+  const t=S.tenants[tid],rows=[];o=o||{};
+  Object.entries(S.requests).forEach(([id,r])=>{const d=r.damage||{};if(r.tenantId===tid&&d.via==='deposit'&&['acknowledged','charged'].includes(d.status)&&!d.applied)rows.push({d:'Repair: '+(d.reason||r.cat||''),a:String(d.share),req:id})});
+  const ins=Object.values(S.inspections).filter(i=>i.tenantId===tid&&i.kind==='out').sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];
+  if(ins)(ins.items||[]).filter(it=>it.cond==='damaged'&&num(it.charge)>0).forEach(it=>rows.push({d:'Damage: '+it.room,a:String(it.charge)}));
+  if(!rows.length)rows.push({d:'Cleaning',a:''},{d:'Repairs / damage',a:''});
+  MO={tid,rows,notice:o.notice||''};
   modal(`<h3>Move out — ${esc(t.name)}</h3><p class="small muted" style="margin:0">${esc(unitShort(t.unitId))} · Deposit held <b>${KES(t.deposit)}</b></p>
-  <label>Move-out date</label><input id="mo_date" type="date" value="${today()}" onchange="App.moCalc()">
+  <label>Move-out date</label><input id="mo_date" type="date" value="${esc(o.date||today())}" onchange="App.moCalc()">
+  ${ins?`<p class="small muted" style="margin:6px 0 0">Damage from the move-out inspection${ins.status==='acknowledged'?' (confirmed by the tenant)':ins.status==='sent'?' (not yet confirmed by the tenant)':' (draft)'} is listed below.</p>`:''}
   <label>Deductions from deposit</label><div id="mo_rows"></div><button class="btn sm" style="margin-top:6px" onclick="App.moAdd()">+ Add deduction</button>
   <div class="card" style="margin-top:12px" id="mo_sum"></div>
   <p class="small muted">Rent for the move-out month is charged in full. Do the last meter readings first if water or electricity is still owed.</p>
@@ -625,6 +586,8 @@ async function saveMoveOut(){
   const fromDep=Math.min(num(t.deposit),f.owed+f.dt);
   if(fromDep>0)await put('payments','dep_'+tid,{tenantId:tid,amount:fromDep,date:f.date,method:'Deposit',ref:'',forWhat:'Deposit applied',receivedBy:'',note:'Deposit used against balance at move-out',rno:nextRno(),created:Date.now()});
   await put('tenants',tid,{...t,moveOut:f.date,moveOutInfo:{...f},updated:Date.now()});
+  for(const r of MO.rows){const q_=r.req&&S.requests[r.req];if(q_&&num(r.a)>0)await put('requests',r.req,{...q_,damage:{...(q_.damage||{}),applied:true}})}
+  if(MO.notice&&S.requests[MO.notice])await rqUpdate(MO.notice,{status:'done'},'done','Moved out '+dLabel(f.date));
   close();toast('Moved out — '+unitShort(t.unitId)+' is now vacant');setTimeout(()=>moView(tid),250);
 }
 function moOps(tid){
@@ -638,10 +601,10 @@ function moOps(tid){
   return o;
 }
 function moView(tid){
-  const t=S.tenants[tid];if(!t||!t.moveOutInfo)return;LAST=opsToText(moOps(tid));const wa=intl(t.phone);
+  const t=S.tenants[tid];if(!t||!t.moveOutInfo)return;LAST=opsToText(moOps(tid));const wa=waTo(tid);
   modal(`<div class="row between"><h3>Move-out statement</h3><button class="iconbtn" onclick="App.close()">×</button></div>${imgBlock}
   <button class="btn p" style="width:100%;justify-content:center;margin-top:8px" onclick="App.moShot('${tid}')">📸 Screenshot view</button>
-  <div class="foot"><button class="btn sm" onclick="App.copyLast()">Copy text</button>${wa?`<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(LAST)}">WhatsApp (as slip)</a>`:''}</div>`);
+  <div class="foot">${t.moveOutInfo.refund>0?(t.moveOutInfo.refundSent?`<span class="pill">Refund sent ${dLabel(t.moveOutInfo.refundSent.date)}</span>`:`<button class="btn sm p" onclick="App.refundSent('${tid}')">Mark refund sent</button>`):''}<button class="btn sm" onclick="App.copyLast()">Copy text</button>${wa?`<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(LAST)}">WhatsApp (as slip)</a>`:''}</div>`);
   preview(moOps(tid),'thImg');
 }
 
@@ -812,11 +775,11 @@ function delTenant(id){
 function tenant(id){
   const t=S.tenants[id];if(!t)return;
   const L=ledger(id,CUR),bal=L.length?L[L.length-1].bal:0;
-  const wa=intl(t.phone);
+  const wa=waTo(id);
   modal(`<div class="row between"><h3>${esc(t.name)}</h3><button class="iconbtn" onclick="App.close()">×</button></div>
   <div class="kv" style="margin:6px 0 12px"><span>Unit</span><span>${esc(unitName(t.unitId))}</span><span>Phone</span><span>${esc(t.phone||'—')}${t.altPhone?' · '+esc(t.altPhone):''}</span><span>Rent</span><span>${KES(rentFor(t,CUR))} / month${(t.rentHistory||[]).length>1?`<br><span class="small muted">${t.rentHistory.map(h=>KES(h.rent)+' from '+mLabel(h.from)).join(' · ')}</span>`:''}</span><span>Deposit</span><span>${KES(t.deposit)}</span>${t.idNo?`<span>ID No.</span><span>${esc(t.idNo)}</span>`:''}${t.kinName||t.kinPhone?`<span>Next of kin</span><span>${esc([t.kinName,t.kinPhone].filter(Boolean).join(' · '))}</span>`:''}<span>Moved in</span><span>${dLabel(t.moveIn)}${t.moveOut?' · out '+dLabel(t.moveOut):''}</span>${t.notes?`<span>Notes</span><span>${esc(t.notes)}</span>`:''}</div>
   <div class="stat" style="margin-bottom:12px"><div class="k">Balance today</div><div class="v ${bal>0?'pos':'neg'}">${bal<0?KES(-bal)+' credit':KES(bal)}</div></div>
-  <div class="btns" style="margin-bottom:12px"><button class="btn sm p" onclick="App.payForm(null,'${id}')">Record payment</button><button class="btn sm" onclick="App.chargeForm(null,'${id}')">Add charge</button>${bal>0?`<button class="btn sm" onclick="App.remind('${id}')">Remind</button>`:''}<button class="btn sm" onclick="App.bill('${id}')">Bill</button><button class="btn sm" onclick="App.agreement('${id}')">Agreement</button><button class="btn sm" onclick="App.statement('${id}')">Copy statement</button><button class="btn sm" onclick="App.tenantForm('${id}')">Edit</button>${t.moveOut?(t.moveOutInfo?`<button class="btn sm" onclick="App.moView('${id}')">Move-out statement</button>`:''):`<button class="btn sm" onclick="App.moveOut('${id}')">Move out</button>`}</div>
+  <div class="btns" style="margin-bottom:12px"><button class="btn sm p" onclick="App.payForm(null,'${id}')">Record payment</button><button class="btn sm" onclick="App.chargeForm(null,'${id}')">Add charge</button>${bal>0?`<button class="btn sm" onclick="App.remind('${id}')">Remind</button>`:''}<button class="btn sm" onclick="App.bill('${id}')">Bill</button><button class="btn sm" onclick="App.agreement('${id}')">Agreement</button>${SRV?`<a class="btn sm" target="_blank" rel="noopener" href="/admin/statement/${id}">Statement (print)</a>`:`<button class="btn sm" onclick="App.statement('${id}')">Copy statement</button>`}<button class="btn sm" onclick="App.inspect('${id}','in')">Move-in inspection</button>${t.moveOut||leavingOf(id)?`<button class="btn sm" onclick="App.inspect('${id}','out')">Move-out inspection</button>`:''}<button class="btn sm" onclick="App.damageForm('${id}')">Report damage</button><button class="btn sm" onclick="App.tenantForm('${id}')">Edit</button>${t.moveOut?(t.moveOutInfo?`<button class="btn sm" onclick="App.moView('${id}')">Move-out statement</button>`:''):`<button class="btn sm" onclick="App.moveOut('${id}')">Move out</button>`}</div>
   ${docsBlock(id)}
   <h2 style="margin-top:14px">Statement</h2>
   <table><thead><tr><th>Date</th><th>Item</th><th class="n">Charged</th><th class="n">Paid</th><th class="n">Balance</th></tr></thead><tbody>
@@ -831,14 +794,14 @@ function statement(id){
 }
 function fill(tpl,id){const t=S.tenants[id],b=balance(id,CUR);return tpl.replace(/\{name\}/g,(t.name||'').split(' ')[0]).replace(/\{unit\}/g,unitShort(t.unitId)).replace(/\{balance\}/g,KES(b)).replace(/\{month\}/g,mLabel(CUR)).replace(/\{pay\}/g,payStr()||'M-Pesa')}
 function remind(id){
-  const t=S.tenants[id],msg=fill(S.settings.reminder,id),wa=intl(t.phone);LAST=msg;
+  const t=S.tenants[id],msg=fill(S.settings.reminder,id),wa=waTo(id);LAST=msg;
   modal(`<h3>Reminder to ${esc(t.name)}</h3><pre class="copy">${esc(msg)}</pre>
   <div class="foot"><button class="btn" onclick="App.close()">Close</button><button class="btn" onclick="App.copyLast()">Copy</button>${wa?`<a class="btn p" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}">Open WhatsApp</a>`:''}</div>${wa?'':'<p class="small muted">Add a phone number to send via WhatsApp.</p>'}`);
 }
 function remindAll(){
   const owing=tenantsSorted().filter(([id,t])=>!t.moveOut&&balance(id,CUR)>0);
   if(!owing.length)return toast('Nobody owes rent right now');
-  modal(`<h3>Reminders (${owing.length})</h3><p class="small muted">Tap each to open WhatsApp with the message ready.</p><div class="list">${owing.map(([id,t])=>{const wa=intl(t.phone),msg=fill(S.settings.reminder,id);return `<div class="item" style="cursor:default"><div class="main"><div class="t">${esc(t.name)}</div><div class="m">${esc(unitShort(t.unitId))} · ${KES(balance(id,CUR))}</div></div>${wa?`<a class="btn sm p" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}">WhatsApp</a>`:'<span class="small muted">no phone</span>'}</div>`}).join('')}</div><div class="foot"><button class="btn" onclick="App.close()">Done</button></div>`);
+  modal(`<h3>Reminders (${owing.length})</h3><p class="small muted">Tap each to open WhatsApp with the message ready.</p><div class="list">${owing.map(([id,t])=>{const wa=waTo(id),msg=fill(S.settings.reminder,id);return `<div class="item" style="cursor:default"><div class="main"><div class="t">${esc(t.name)}</div><div class="m">${esc(unitShort(t.unitId))} · ${KES(balance(id,CUR))}${promised(id,CUR)?' · more time agreed':''}</div></div>${wa?`<a class="btn sm p" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}">WhatsApp</a>`:'<span class="small muted">no phone</span>'}</div>`}).join('')}</div><div class="foot"><button class="btn" onclick="App.close()">Done</button></div>`);
 }
 
 /* ---------- payments & charges ---------- */
@@ -904,7 +867,7 @@ function receiptText(id){return opsToText(rcOps(id))}
 async function payment(id){
   const p=S.payments[id];if(!p)return;
   if(!p.rno&&canWrite){const n=nextRno();await put('payments',id,{...p,rno:n});S.payments[id]={...p,rno:n}}
-  const t=S.tenants[p.tenantId]||{},txt=receiptText(id),wa=intl(t.phone);LAST=txt;
+  const t=S.tenants[p.tenantId]||{},txt=receiptText(id),wa=waTo(p.tenantId);LAST=txt;
   modal(`<div class="row between"><h3>Receipt ${esc(rnoStr(S.payments[id].rno))}</h3><button class="iconbtn" onclick="App.close()">×</button></div>${imgBlock}
   <button class="btn p" style="width:100%;justify-content:center;margin-top:8px" onclick="App.rcShot('${id}')">📸 Screenshot view</button>
   <div class="btns" style="margin:10px 0"><button class="btn" style="flex:1;justify-content:center" onclick="App.rcImg('${id}','print')">🖨 Print (Bluetooth)</button><button class="btn" style="flex:1;justify-content:center" onclick="App.rcImg('${id}','wa')">📷 Picture for WhatsApp</button></div>
@@ -933,7 +896,7 @@ function billHTML(d){
 function billText(d){return opsToText(blOps(d.tid,d.M))}
 let BILL={tid:'',M:CUR};
 function bill(tid,M){
-  BILL={tid,M:M||CUR};const d=billData(tid,BILL.M),wa=intl(d.phone),txt=billText(d);LAST=txt;
+  BILL={tid,M:M||CUR};const d=billData(tid,BILL.M),wa=waTo(tid),txt=billText(d);LAST=txt;
   modal(`<div class="row between"><h3>Bill</h3><button class="iconbtn" onclick="App.close()">×</button></div>
   <div class="monthnav" style="margin:6px 0"><button class="iconbtn" onclick="App.billMonth(-1)">‹</button><b>${mLabel(BILL.M)}</b><button class="iconbtn" onclick="App.billMonth(1)">›</button></div>
   ${imgBlock}
@@ -944,13 +907,13 @@ function bill(tid,M){
 }
 function billMonth(d){bill(BILL.tid,addM(BILL.M,d))}
 function billsAll(Mx){
-  const M=typeof Mx==='string'?Mx:(view==='payments'?payMonth:month);BILL.M=M;
+  const M=typeof Mx==='string'?Mx:month;BILL.M=M;
   const T=tenantsSorted().filter(([,t])=>activeIn(t,M));
   if(!T.length)return toast('No tenants for '+mLabel(M));
   modal(`<div class="row between"><h3>Bills — ${mLabel(M)}</h3><button class="iconbtn" onclick="App.close()">×</button></div>
   <p class="small muted" style="margin:0 0 10px">One PDF with a page per tenant (to print or keep), or send each tenant their bill on WhatsApp.</p>
   <button class="btn p" style="width:100%;justify-content:center;margin-bottom:12px" onclick="App.dlBills()">Download all ${T.length} bills (PDF)</button>
-  <div class="list">${T.map(([id,t])=>{const d=billData(id,M),wa=intl(t.phone);return `<div class="item" style="cursor:default"><div class="main" onclick="App.bill('${id}','${M}')" style="cursor:pointer"><div class="t">${esc(t.name)}</div><div class="m">${esc(unitShort(t.unitId))} · due ${money(d.amountDue)}</div></div>${wa?`<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(billText(d))}">WhatsApp</a>`:''}</div>`}).join('')}</div>`);
+  <div class="list">${T.map(([id,t])=>{const d=billData(id,M),wa=waTo(id);return `<div class="item" style="cursor:default"><div class="main" onclick="App.bill('${id}','${M}')" style="cursor:pointer"><div class="t">${esc(t.name)}</div><div class="m">${esc(unitShort(t.unitId))} · due ${money(d.amountDue)}</div></div>${wa?`<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(billText(d))}">WhatsApp</a>`:''}</div>`}).join('')}</div>`);
 }
 
 /* meter readings */
@@ -962,7 +925,7 @@ function prevReading(unitId,M,kind){
 let RD={M:CUR,rows:[]};
 const has=x=>x!==''&&x!=null;
 function readings(M){
-  M=M||(view==='payments'?payMonth:month);RD.M=M;
+  M=M||month;RD.M=M;
   const rows=[];
   Object.entries(S.units).sort((a,b)=>unitName(a[0]).localeCompare(unitName(b[0]),undefined,{numeric:true})).forEach(([uid_,u])=>{
     const occ=Object.entries(S.tenants).filter(([,t])=>t.unitId===uid_&&activeIn(t,M)).sort((a,b)=>(b[1].moveIn||'').localeCompare(a[1].moveIn||''))[0];if(!occ)return;
@@ -1322,7 +1285,322 @@ async function doRestore(){
   close();toast(n+' records restored');
 }
 
-window.App={notices,noticeForm,noticeSave,noticeDel,repairs,rqSet,rqNote,rqNoteSave,rqCost,agreement,dlAgreement,agrEdit,agrSave,agrDefault:()=>AGR_DEFAULT,goTax:M=>{expMonth=M;location.hash='expenses'},docAdd,docOpen,docSave,docDel,payTax,lateFees,applyLate,moveOut,moSet,moAdd,moCalc,saveMoveOut,moView,moShot:id=>shot(moOps(id)),expSms,readExpSms,xsSet,saveExpSms,expForm,saveExp,delExp,exportExpenses,shiftExpMonth:d=>{expMonth=addM(expMonth,d);render()},rcShot,blShot,rentChange,saveRentChange,rcImg,blImg,readings,rdMonth,rdCalc,saveReadings,bill,billsAll,billMonth,dlBill,dlBills,dlReceipt,close,unitForm,saveUnit,delUnit,bulkUnits,saveBulk,tenantForm,unitRent,saveTenant,delTenant,tenant,statement,remind,remindAll,payForm,savePay,delPay,payment,chargeForm,saveCharge,delCharge,smsImport,readSms,smsSet,saveSms,saveSettings,exportBalances,exportPayments,backup,restore,doRestore,
+/* ---------- tasks layout: Home highlights, Month, Requests, People ---------- */
+const SRV=!!window.RENT_SERVER;
+const dOf=x=>{const t=tsOf(x);if(!t)return '';const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const tsOf=x=>{if(x==null||x==='')return 0;if(typeof x==='number')return x<1e11?x*1000:x;const d=Date.parse(String(x).length<=10?x+'T08:00:00':x);return isNaN(d)?0:d};
+const tshow=p=>{const d=digits(p);return d.length===12&&d.startsWith('254')?'0'+d.slice(3,6)+' '+d.slice(6,9)+' '+d.slice(9):(p||'')};
+const firstName=t=>((t&&t.name)||'').split(' ')[0];
+const rk=r=>r.kind||'repair';
+const RCATS=['Water / plumbing','Electricity','Door / window / lock','Toilet / drainage','Security','Other'];
+const UPDL={open:'Reported',progress:'In progress',fixed:'Fixed',charge:'Charge set',waived:'Charge cancelled',ack:'Acknowledged',question:'Questioned',reply:'You replied',sent:'Sent',accepted:'Date agreed',changed:'New date suggested',inspection:'Inspection booked',withdrawn:'Withdrawn',done:'Moved out',approved:'Approved',declined:'Declined',answered:'Answered',charged:'Charged'};
+function waTo(tid){const t=S.tenants[tid]||{};return intl(t.whatsapp||t.phone)}
+function portalLink(){return SRV&&!/^(localhost|127\.|\[::1\])/.test(location.hostname)?location.origin:''}
+function msgTo(tid,text){const l=portalLink();return `Hello ${firstName(S.tenants[tid])}, ${text}${l?'\n\nRent app: '+l:''}\n\n${S.settings.name||''}`.trim()}
+function tell(tid,text){
+  const t=S.tenants[tid]||{},wa=waTo(tid),msg=msgTo(tid,text);
+  if(!wa){close();toast('Saved — the tenant sees it in their app');return}
+  modal(`<h3>Tell ${esc(firstName(t))} on WhatsApp?</h3><p class="small muted" style="margin:0">Saved — they also see it in their app.</p><pre class="copy">${esc(msg)}</pre>
+  <div class="foot"><button class="btn" onclick="App.close()">Not now</button><a class="btn p" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}" onclick="setTimeout(App.close,300)">Open WhatsApp</a></div>`);
+}
+function askNote(title,hint,cb,o){
+  o=o||{};
+  modal(`<h3>${esc(title)}</h3>${hint?`<p class="small muted" style="margin:0 0 6px">${esc(hint)}</p>`:''}
+  ${o.date!==undefined?`<label>${esc(o.dateLabel||'Date')}</label><input id="an_d" type="date" value="${esc(o.date||today())}" min="${today()}">`:''}${o.time?`<label>Time</label><input id="an_t" type="time" value="10:00">`:''}
+  <label>${esc(o.noteLabel||'Note to the tenant')}${o.required?'':' (optional)'}</label><textarea id="an_n" rows="3"></textarea>
+  <div class="foot"><button class="btn" onclick="App.close()">Cancel</button><button class="btn p" id="an_ok">Save</button></div>`);
+  $('#an_ok').onclick=async()=>{const n=(document.getElementById('an_n').value||'').trim(),d=v('an_d'),tm=v('an_t');if(o.required&&!n)return toast('Write it first');if(o.date!==undefined&&!d)return toast('Choose a date');$('#an_ok').disabled=true;try{await cb(n,d,tm)}finally{const b=$('#an_ok');if(b)b.disabled=false}};
+}
+async function rqUpdate(id,patch,status,note){const r=S.requests[id];if(!r)return false;return put('requests',id,{...r,...patch,updates:[...(r.updates||[]),{at:new Date().toISOString(),status,note:note||''}]})}
+function hasR(x){return x!==''&&x!=null}
+function waterUsed(r){if(!r||!hasR(r.wPrev)||!hasR(r.wCur))return null;const x=num(r.wCur)-num(r.wPrev);return x>=0?x:null}
+function leakA(u,M){
+  const cur=waterUsed(S.readings[u+'_'+M]);if(!cur)return null;
+  const prev=[];let m=M;for(let i=0;i<6&&prev.length<3;i++){m=addM(m,-1);const x=waterUsed(S.readings[u+'_'+m]);if(x!=null)prev.push(x)}
+  if(!prev.length)return null;const avg=prev.reduce((a,b)=>a+b,0)/prev.length;
+  return avg>0&&cur>=2*avg&&cur-avg>=3?{used:cur,avg}:null;
+}
+function needsMe(r){const k=rk(r),d=r.damage||{};
+  if(d.status==='questioned')return true;
+  if(k==='repair')return (r.status||'open')==='open'&&r.source!=='landlord';
+  return ['notice','moretime','question'].includes(k)&&r.status==='sent'}
+function brokenPromise(r){return rk(r)==='moretime'&&r.status==='approved'&&r.payBy<today()&&addDays(r.payBy,14)>=today()&&balanceOn(r.tenantId,r.payBy)>0}
+function promised(tid,M){return Object.values(S.requests).some(r=>rk(r)==='moretime'&&r.status==='approved'&&r.tenantId===tid&&r.month===M&&(today()<=r.payBy||balanceOn(tid,r.payBy)<=0))}
+function leavingOf(tid){const n=Object.values(S.requests).find(r=>rk(r)==='notice'&&r.tenantId===tid&&['sent','accepted','changed'].includes(r.status));return n?(n.status==='changed'?n.proposedDate:n.moveDate):''}
+function adminAlerts(){
+  const seen=num(S.settings.alertsSeen),A=[],who=r=>{const t=S.tenants[r.tenantId]||{};return unitShort(r.unitId||t.unitId)+' · '+(t.name||'')};
+  Object.entries(S.requests).forEach(([id,r])=>{const k=rk(r),d=r.damage||{},go=`App.goReq('${id}')`;
+    if(k==='repair'&&(r.status||'open')==='open'&&r.source!=='landlord')A.push({i:'🔧',t:'New repair: '+(r.cat||'Repair'),s:who(r)+(r.text?' — '+r.text.slice(0,60):''),a:go,act:1,ts:tsOf(r.created)});
+    if(k==='notice'&&r.status==='sent')A.push({i:'🚪',t:'Notice to move out on '+dLabel(r.moveDate),s:who(r),a:go,act:1,ts:tsOf(r.created)});
+    if(k==='moretime'&&r.status==='sent')A.push({i:'📅',t:`Asks to pay ${KES(r.amount)} by ${dLabel(r.payBy)}`,s:who(r)+(r.text?' — '+r.text.slice(0,50):''),a:go,act:1,ts:tsOf(r.created)});
+    if(k==='question'&&r.status==='sent')A.push({i:'❓',t:'Question'+(r.about?': '+r.about:''),s:who(r)+' — '+(r.text||'').slice(0,60),a:go,act:1,ts:tsOf(r.created)});
+    if(d.status==='questioned')A.push({i:'⚠️',t:'Repair charge questioned · '+KES(d.share),s:who(r)+' — '+(d.question||'').slice(0,60),a:go,act:1,ts:tsOf(d.qAt)});
+    if(brokenPromise(r))A.push({i:'⏰',t:'Did not pay by '+dLabel(r.payBy),s:who(r)+' · promised '+KES(r.amount),a:go,act:1,ts:tsOf(r.payBy)});
+    if(d.status==='acknowledged')A.push({i:'✅',t:'Repair charge acknowledged · '+KES(d.share),s:who(r),a:go,ts:tsOf(d.ackAt)});
+    const lu=(r.updates||[]).slice(-1)[0];
+    if(k==='notice'&&lu&&lu.by==='tenant'&&['accepted','withdrawn'].includes(lu.status))A.push({i:'🚪',t:lu.status==='accepted'?'Agreed to move out on '+dLabel(r.moveDate):'Notice withdrawn',s:who(r),a:go,ts:tsOf(lu.at)});
+  });
+  Object.entries(S.inspections||{}).forEach(([id,i])=>{if(i.status==='acknowledged'){const t=S.tenants[i.tenantId]||{};A.push({i:'📋',t:(i.kind==='in'?'Move-in':'Move-out')+' inspection confirmed',s:unitShort(i.unitId||t.unitId)+' · '+(t.name||'')+(i.ackText?' — '+i.ackText.slice(0,50):''),a:`App.inspect('${i.tenantId}','${i.kind}','${id}')`,ts:tsOf(i.ackAt)})}});
+  Object.entries(S.payments).forEach(([id,p])=>{if(p.via==='stk'){const t=S.tenants[p.tenantId]||{};A.push({i:'📲',t:'Paid with M-Pesa prompt · '+KES(p.amount),s:unitShort(t.unitId)+' · '+(t.name||''),a:`App.payment('${id}')`,ts:tsOf(p.created)})}});
+  Object.keys(S.units).forEach(u=>{const x=leakA(u,CUR);if(x){const o=occupant(u);A.push({i:'💧',t:'High water use in '+unitShort(u),s:`${fmtN(x.used)} units this month, about ${fmtN(x.avg)} usually`+(o?' · '+o[1].name:''),a:`App.readings('${CUR}')`,ts:tsOf((S.readings[u+'_'+CUR]||{}).date)})}});
+  const now=Date.now();
+  return A.filter(a=>a.act||(a.ts>seen&&now-a.ts<14*864e5)).sort((x,y)=>(y.act||0)-(x.act||0)||(y.ts||0)-(x.ts||0));
+}
+async function seenAll(){const obj={...S.settings,alertsSeen:Date.now()};try{if(mode==='cloud')await db.doc('meta/settings').set(obj);else{S.settings=obj;saveLocal();schedule()}}catch(e){toast('Could not save')}}
+function monthTasks(M){
+  const T=tenantsSorted(),U=Object.keys(S.units),todo=[];let owe=0,nOwe=0;
+  T.forEach(([id])=>{const i=monthInfo(id,M);if(i.end>0){owe+=i.end;nOwe++}});
+  const metered=U.filter(u=>{const x=S.units[u];return (x.water!==false||x.elec!==false)&&T.some(([,t])=>t.unitId===u&&activeIn(t,M))});
+  const readDone=metered.filter(u=>{const r=S.readings[u+'_'+M];return r&&(r.wCur!==''||r.eCur!=='')}).length;
+  if(metered.length&&readDone<metered.length)todo.push({i:'💧',t:'Take meter readings',s:`${readDone} of ${metered.length} houses done`,a:`App.readings('${M}')`});
+  todo.push({i:'🧾',t:`Send ${mLabel(M).split(' ')[0]} bills`,s:`${T.filter(([,t])=>activeIn(t,M)).length} tenants`,a:`App.billsAll('${M}')`});
+  if(nOwe)todo.push({i:'⏰',t:`Remind ${nOwe} tenant${nOwe===1?'':'s'} who owe`,s:KES(owe)+' outstanding',a:"App.remindAll()"});
+  if(num(S.settings.penaltyAmt)){const n=lateList(M).length;if(n)todo.push({i:'⚠️',t:`Late fees for ${n} tenant${n===1?'':'s'}`,s:`unpaid ${graceDays()} days after due date`,a:"App.lateFees()"})}
+  const PM=addM(M,-1),rt=num(S.settings.taxRate);
+  if(rt>0&&!S.expenses['mri_'+PM]){const g=Object.values(S.payments).filter(p=>mk(p.date)===PM).reduce((a,p)=>a+num(p.amount),0),o=Object.values(S.charges).filter(c=>mk(c.date)===PM&&c.auto!=='p').reduce((a,c)=>a+num(c.amount),0),tx=Math.round(Math.max(0,g-o)*rt)/100;if(tx>0)todo.push({i:'🏛',t:`Pay ${mLabel(PM).split(' ')[0]} rental tax`,s:`${KES(tx)} · due 20 ${mLabel(M).split(' ')[0]}`,a:`App.goTax('${PM}')`})}
+  Object.entries(S.requests).forEach(([id,r])=>{if(rk(r)==='notice'&&['accepted','changed'].includes(r.status)){const d=r.status==='changed'?r.proposedDate:r.moveDate,t=S.tenants[r.tenantId]||{};if(d&&addDays(today(),21)>=d)todo.push({i:'🚪',t:`${t.name||'Tenant'} moves out ${dLabel(d)}`,s:r.inspection?'Inspection '+dLabel(r.inspection):'Book the inspection and last readings',a:`App.goReq('${id}')`})}});
+  const vac=U.filter(u=>!T.some(([,t])=>t.unitId===u&&activeIn(t,M)));
+  if(vac.length)todo.push({i:'🏠',t:`${vac.length} vacant: ${vac.map(u=>unitShort(u)).join(', ')}`,s:'Add a tenant when let',a:"location.hash='people'"});
+  if(SRV){const lb=S.settings.lastBackup;if(!lb||Date.now()-tsOf(lb)>7*864e5)todo.push({i:'💾',t:'Save a backup',s:lb?'Last saved '+dLabel(String(lb).slice(0,10)):'Not saved yet',a:"location.hash='more'"})}
+  return todo;
+}
+const taskItem=x=>`<div class="item" onclick="${x.a}"><div style="font-size:20px;width:26px;text-align:center">${x.i}</div><div class="main"><div class="t">${esc(x.t)}</div><div class="m">${esc(x.s)}</div></div><span class="muted">›</span></div>`;
+function vHome(){
+  const T=tenantsSorted();
+  if(!Object.keys(S.units).length&&!T.length)return `<div class="card"><h3 style="margin:0 0 6px">Welcome 👋</h3><p class="muted" style="margin:0 0 12px">Add your houses, then add tenants.</p><div class="btns"><button class="btn p" onclick="App.unitForm()">Add first house</button></div></div>`;
+  const M=CUR;let due=0,owe=0,nOwe=0;
+  T.forEach(([id,t])=>{const i=monthInfo(id,M);if(activeIn(t,M)||i.bf>0)due+=Math.max(0,i.bf+i.due);if(i.end>0){owe+=i.end;nOwe++}});
+  const got=Object.values(S.payments).filter(p=>mk(p.date)===M).reduce((a,p)=>a+num(p.amount),0);
+  const spent=Object.values(S.expenses).filter(e=>mk(e.date)===M).reduce((a,e)=>a+num(e.amount),0);
+  const net=got-spent,rate=due?Math.min(100,Math.round(got/due*100)):0;
+  const AL=adminAlerts(),todo=monthTasks(M);
+  return `<div class="card">
+    <div class="small muted" style="margin-bottom:2px">${mLabel(M)}</div>
+    <div class="row between"><div><div class="small muted">Collected</div><div style="font-size:24px;font-weight:700;letter-spacing:-.02em">${KES(got)}</div></div><div style="text-align:right"><div class="small muted">of ${KES(due)}</div><div style="font-size:24px;font-weight:700">${rate}%</div></div></div>
+    <div class="bar" style="height:8px"><i style="width:${rate}%"></i></div>
+  </div>
+  <div class="grid">
+    <div class="stat" onclick="location.hash='month'" style="cursor:pointer"><div class="k">Still owed</div><div class="v ${owe>0?'pos':''}">${KES(owe)}</div><div class="s">${nOwe} tenant${nOwe===1?'':'s'}</div></div>
+    <div class="stat" onclick="location.hash='expenses'" style="cursor:pointer"><div class="k">${net>=0?'Profit':'Loss'}</div><div class="v ${net>=0?'neg':'pos'}">${KES(Math.abs(net))}</div><div class="s">after ${KES(spent)} expenses</div></div>
+  </div>
+  <div class="row between" style="margin:18px 2px 8px"><h2 style="margin:0">Alerts</h2>${AL.some(a=>!a.act)?'<button class="btn sm" onclick="App.seenAll()">Mark as read</button>':''}</div>
+  ${AL.length?`<div class="list">${AL.slice(0,8).map(a=>`<div class="item" onclick="${a.a}"><div style="font-size:20px;width:26px;text-align:center">${a.i}</div><div class="main"><div class="t">${esc(a.t)}</div><div class="m">${esc(a.s)}</div></div>${a.act?'<span class="pill partial">To do</span>':'<span class="dotg" title="New"></span>'}</div>`).join('')}</div>${AL.length>8?`<a class="small" href="#requests" style="display:block;margin:-4px 2px 0">See all in Requests ›</a>`:''}`:'<div class="card small muted" style="padding:14px">Nothing new. Tenants’ requests, answers and prompt payments show up here.</div>'}
+  <h2>Next tasks</h2>
+  <div class="list">${todo.slice(0,3).map(taskItem).join('')}</div>
+  ${todo.length>3?`<a class="small" href="#month" style="display:block;margin:-4px 2px 0">All ${todo.length} tasks for ${mLabel(M).split(' ')[0]} ›</a>`:''}`;
+}
+function vMonth(){
+  const M=month,T=tenantsSorted(),U=Object.keys(S.units);
+  const metered=U.filter(u=>{const x=S.units[u];return (x.water!==false||x.elec!==false)&&T.some(([,t])=>t.unitId===u&&activeIn(t,M))});
+  const readDone=metered.filter(u=>{const r=S.readings[u+'_'+M];return r&&(r.wCur!==''||r.eCur!=='')}).length;
+  const act=T.filter(([,t])=>activeIn(t,M));
+  const H=T.filter(([id,t])=>activeIn(t,M)||monthInfo(id,M).paid>0).sort((a,b)=>unitShort(a[1].unitId).localeCompare(unitShort(b[1].unitId),undefined,{numeric:true}));
+  let due=0,got=0,owe=0;
+  const rows=H.map(([id,t])=>{const i=monthInfo(id,M);const total=Math.max(0,i.bf)+Math.max(0,i.due);due+=total;got+=i.paid;owe+=Math.max(0,i.end);return{id,t,i,total}});
+  const P=Object.entries(S.payments).filter(([,p])=>mk(p.date)===M).sort((a,b)=>b[1].date.localeCompare(a[1].date)||(b[1].created||0)-(a[1].created||0));
+  const owing=T.filter(([id,t])=>!t.moveOut&&balance(id,CUR)>0).length,late=num(S.settings.penaltyAmt)?lateList(M).length:0;
+  const prom=Object.entries(S.requests).filter(([,r])=>rk(r)==='moretime'&&r.status==='approved'&&r.month===M);
+  const step=(n,done,title,sub,btn)=>`<div class="step"><span class="sn ${done?'ok':''}">${done?'✓':n}</span><div class="main"><b>${title}</b><div class="m">${sub}</div></div>${btn||''}</div>`;
+  return monthNav(M,'shiftMonth')+
+  step(1,metered.length&&readDone>=metered.length,'Meter readings',metered.length?`${readDone} of ${metered.length} houses done`:'No metered houses',`<button class="btn sm ${readDone<metered.length?'p':''}" onclick="App.readings('${M}')">${readDone?'Open':'Start'}</button>`)+
+  step(2,false,'Bills',`${act.length} tenant${act.length===1?'':'s'} · one PDF or WhatsApp each`,`<button class="btn sm" onclick="App.billsAll('${M}')">Send</button>`)+
+  step(3,due>0&&owe<=0,'Money in',`${KES(got)} of ${KES(due)} · ${KES(owe)} still owed`,'')+
+  `<div class="btns" style="margin:-2px 0 10px"><button class="btn p" style="flex:1;justify-content:center" onclick="App.payForm()">＋ Record payment</button><button class="btn" style="flex:1;justify-content:center" onclick="App.smsImport()">Paste M-Pesa SMS</button><button class="btn" onclick="App.chargeForm()">＋ Charge</button></div>
+  ${rows.length?`<div class="list">${rows.map(({id,t,i,total})=>{const pr=promised(id,M);return `<div class="item" onclick="App.payForm(null,'${id}')"><div class="main"><div class="t">${esc(unitShort(t.unitId))} · ${esc(t.name)}</div><div class="m">Paid ${KES(i.paid)} of ${KES(total)}${pr?' · more time agreed':''}</div></div><div class="amt">${i.end>0?`<div class="pos">${KES(i.end)} left</div>`:i.end<0?`<div class="neg">${KES(-i.end)} extra</div>`:'<div class="neg">Cleared</div>'}<span class="pill ${pillCls(i.st)}">${i.st}</span></div></div>`}).join('')}</div>`:`<div class="card empty">No tenants in ${mLabel(M)}.</div>`}`+
+  step(4,false,'Reminders and late fees',`${owing} owe now${late?` · ${late} late`:''}${prom.length?` · ${prom.length} given more time`:''}`,`<div class="btns" style="flex-wrap:nowrap"><button class="btn sm" onclick="App.remindAll()">Remind</button>${num(S.settings.penaltyAmt)?`<button class="btn sm" onclick="App.lateFees()">Late fees</button>`:''}</div>`)+
+  (prom.length?`<div class="list">${prom.map(([id,r])=>{const t=S.tenants[r.tenantId]||{};return `<div class="item" onclick="App.goReq('${id}')"><div class="main"><div class="t">${esc(unitShort(t.unitId))} · ${esc(t.name||'')}</div><div class="m">Agreed: ${KES(r.amount)} by ${dLabel(r.payBy)}</div></div><span class="pill ${r.payBy<today()&&balanceOn(r.tenantId,r.payBy)>0?'unpaid':'info'}">${r.payBy<today()?(balanceOn(r.tenantId,r.payBy)>0?'Not kept':'Kept'):'Waiting'}</span></div>`}).join('')}</div>`:'')+
+  `<h2>Payments received (${P.length})</h2>
+  ${P.length?`<div class="list">${P.map(payItem).join('')}</div>`:`<div class="card empty">No payments recorded for ${mLabel(M)} yet.</div>`}`+chargesList();
+}
+let RF='open';
+const RQK={repair:'🔧 Repair',notice:'🚪 Notice to move out',moretime:'📅 More time to pay',question:'❓ Question'};
+function vRequests(){
+  const R=Object.entries(S.requests).sort((a,b)=>tsOf(b[1].created||b[1].date)-tsOf(a[1].created||a[1].date));
+  const F={open:['To do',R.filter(([,r])=>needsMe(r)||brokenPromise(r))],repair:['Repairs',R.filter(([,r])=>rk(r)==='repair')],notice:['Notices',R.filter(([,r])=>rk(r)==='notice')],moretime:['More time',R.filter(([,r])=>rk(r)==='moretime')],question:['Questions',R.filter(([,r])=>rk(r)==='question')]};
+  const L=(F[RF]||F.open)[1];
+  return `<div class="btns" style="margin-bottom:10px"><button class="btn sm p" onclick="App.damageForm()">＋ Report damage</button><button class="btn sm" onclick="App.notices()">📣 Announcements</button></div>
+  <div class="btns" style="margin-bottom:10px">${Object.entries(F).map(([k,[l,a]])=>`<button class="btn sm ${RF===k?'p':''}" onclick="App.reqFilter('${k}')">${l}${a.length?' ('+a.length+')':''}</button>`).join('')}</div>
+  ${L.length?L.map(([id,r])=>reqCard(id,r)).join(''):`<div class="card empty">${RF==='open'?'<b>Nothing waiting for you</b>New repairs, notices and questions from tenants show up here.':'None yet.'}</div>`}`;
+}
+function reqFilter(k){RF=k;render()}
+function goReq(id){
+  const r=S.requests[id];if(r)RF=needsMe(r)||brokenPromise(r)?'open':rk(r);close();
+  if(view!=='requests')location.hash='requests';else render();
+  setTimeout(()=>{const e=document.getElementById('rq-'+id);if(e){e.scrollIntoView({block:'center'});e.classList.add('hl')}},120);
+}
+function dmgBox(id,d){
+  const L={awaiting:['Waiting for tenant','partial'],acknowledged:['Acknowledged',''],questioned:['Questioned','unpaid'],waived:['Cancelled','grey'],charged:['Charged','']}[d.status]||['','grey'];
+  let h=`<div class="dmgbox"><div class="row between"><b>Tenant pays ${KES(d.share)}</b><span class="pill ${L[1]}">${L[0]}</span></div><div class="small">${esc(d.reason||'')}</div><div class="small muted">${d.via==='deposit'?'From deposit at move-out':'Added to their bill'}${d.total?' · repair cost '+KES(d.total):''}</div>`;
+  if(d.status==='questioned')h+=`<div class="small" style="margin-top:6px"><b>Tenant says:</b> ${esc(d.question||'')}</div><div class="btns" style="margin-top:6px"><button class="btn sm p" onclick="App.dmgReply('${id}')">Reply and ask again</button><button class="btn sm" onclick="App.whoPays('${id}')">Change</button><button class="btn sm" onclick="App.dmgCancel('${id}')">Cancel charge</button></div>`;
+  if(d.status==='awaiting')h+=`<div class="btns" style="margin-top:6px"><button class="btn sm" onclick="App.dmgNudge('${id}')">Remind on WhatsApp</button><button class="btn sm" onclick="App.dmgForce('${id}')">Charge without answer</button></div>`;
+  if(d.status==='acknowledged'&&d.ackAt)h+=`<div class="small" style="margin-top:4px">Acknowledged ${dLabel(dOf(d.ackAt))}${d.ackText?' — '+esc(d.ackText):''}</div>`;
+  return h+'</div>';
+}
+function reqCard(id,r){
+  const t=S.tenants[r.tenantId]||{},k=rk(r),d=r.damage||{};
+  const SL={repair:{open:['Open','partial'],progress:['In progress','info'],fixed:['Fixed','']},notice:{sent:['New','partial'],accepted:['Date agreed',''],changed:['Waiting for tenant','info'],withdrawn:['Withdrawn','grey'],done:['Moved out','grey']},moretime:{sent:['New','partial'],approved:['Approved',''],declined:['Declined','grey']},question:{sent:['New','partial'],answered:['Answered','']}}[k]||{};
+  const s=r.status||(k==='repair'?'open':'sent'),[sl,sc]=SL[s]||[s,'grey'];
+  let h=`<div class="smsrow" id="rq-${id}"><div class="row between"><b>${esc(unitShort(r.unitId||t.unitId))} · ${esc(t.name||'')}</b><span class="pill ${sc}">${esc(sl)}</span></div>
+  <div class="small muted" style="margin:2px 0 6px">${RQK[k]||'Request'}${k==='repair'?' · '+esc(r.cat||''):''}${r.source==='landlord'?' · found by you':''} · ${dLabel(r.date)}</div>`;
+  if(k==='notice')h+=`<div class="kv" style="margin-bottom:6px"><span>Moving out</span><span>${dLabel(r.moveDate)}</span>${s==='changed'?`<span>You suggested</span><span>${dLabel(r.proposedDate)}</span>`:''}${r.inspection?`<span>Inspection</span><span>${dLabel(r.inspection)}${r.inspectionTime?' at '+esc(r.inspectionTime):''}</span>`:''}${r.reason?`<span>Reason</span><span>${esc(r.reason)}</span>`:''}<span>Refund to</span><span>${esc(tshow(r.refundPhone))}</span><span>Deposit held</span><span>${KES(t.deposit)}</span></div>`;
+  if(k==='moretime')h+=`<div class="kv" style="margin-bottom:6px"><span>Will pay</span><span>${KES(r.amount)} by ${dLabel(r.payBy)}</span><span>Owes now</span><span>${KES(balance(r.tenantId,CUR))}</span></div>`;
+  if(k==='question'&&r.about)h+=`<div class="small muted">About: ${esc(r.about)}</div>`;
+  if(r.text)h+=`<div>${esc(r.text)}</div>`;
+  const ph=[r.photo,...(r.photos||[])].filter(Boolean);
+  if(ph.length)h+=`<div class="photos">${ph.map(p=>`<a href="/_blob/${esc(p)}" target="_blank" rel="noopener"><img src="/_blob/${esc(p)}" alt="Photo"></a>`).join('')}</div>`;
+  if(r.reply)h+=`<div class="small" style="margin-top:6px">Your reply: ${esc(r.reply)}</div>`;
+  if(k==='repair'&&d.payer&&d.payer!=='me'&&d.status)h+=dmgBox(id,d);
+  else if(k==='repair'&&d.payer==='me'&&d.total)h+=`<div class="small muted" style="margin-top:6px">You paid ${KES(d.total)} · not charged to the tenant</div>`;
+  h+=(r.updates||[]).slice(1).map(u=>`<div class="small" style="margin-top:4px">• ${dLabel(dOf(u.at))}: ${esc(UPDL[u.status]||u.status||'')}${u.by==='tenant'?' (tenant)':''}${u.note?' — '+esc(u.note):''}</div>`).join('');
+  const B=[];
+  if(k==='repair'){if(s==='open')B.push(`<button class="btn sm" onclick="App.rqSet('${id}','progress')">In progress</button>`);B.push(s!=='fixed'?`<button class="btn sm p" onclick="App.rqSet('${id}','fixed')">Mark fixed</button>`:`<button class="btn sm" onclick="App.rqSet('${id}','open')">Reopen</button>`);B.push(`<button class="btn sm" onclick="App.rqNote('${id}')">Add note</button>`,`<button class="btn sm" onclick="App.whoPays('${id}')">Who pays?</button>`)}
+  if(k==='notice'&&['sent','accepted','changed'].includes(s)){if(s!=='accepted')B.push(`<button class="btn sm p" onclick="App.ntAccept('${id}')">Accept date</button>`);B.push(`<button class="btn sm" onclick="App.ntSuggest('${id}')">Suggest a date</button>`,`<button class="btn sm" onclick="App.ntInspect('${id}')">Book inspection</button>`,`<button class="btn sm" onclick="App.inspect('${r.tenantId}','out')">Move-out inspection</button>`,`<button class="btn sm" onclick="App.ntMoveOut('${id}')">Move out</button>`)}
+  if(k==='moretime'&&s==='sent')B.push(`<button class="btn sm p" onclick="App.mtAnswer('${id}','approved')">Approve</button>`,`<button class="btn sm" onclick="App.mtAnswer('${id}','declined')">Decline</button>`);
+  if(k==='question'&&s==='sent')B.push(`<button class="btn sm p" onclick="App.qAnswer('${id}')">Reply</button>`);
+  const wa=waTo(r.tenantId);if(wa)B.push(`<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${wa}">WhatsApp</a>`);
+  return h+(B.length?`<div class="btns" style="margin-top:8px">${B.join('')}</div>`:'')+'</div>';
+}
+let WP={who:'me'};
+function whoPays(id,preset){
+  const r=S.requests[id];if(!r)return;const t=S.tenants[r.tenantId]||{},d=r.damage||{};WP={who:preset||d.payer||'me'};
+  modal(`<h3>Who pays for this repair?</h3><p class="small muted" style="margin:0">${esc(unitShort(r.unitId||t.unitId))} · ${esc(t.name||'')} · ${esc(r.cat||'Repair')}</p>
+  <label>What the repair cost you (KES)</label><input id="wp_cost" inputmode="numeric" value="${esc(d.total||'')}" placeholder="e.g. 1500" oninput="App.wpWho()">
+  ${d.expenseId?'<div class="small muted" style="margin-top:4px">Already recorded as an expense.</div>':`<label class="row" style="gap:8px;font-weight:500;color:var(--ink);margin-top:8px"><input type="checkbox" id="wp_exp" style="width:auto" checked> Record it as an expense</label>`}
+  <label>Who pays?</label><div class="btns" id="wp_seg">${[['me','Me'],['tenant','Tenant'],['split','Split']].map(([k,l])=>`<button class="btn sm ${WP.who===k?'p':''}" data-k="${k}" onclick="App.wpWho('${k}')">${l}</button>`).join('')}</div>
+  <div id="wp_t" ${WP.who==='me'?'hidden':''}>
+  <label>Tenant pays (KES)</label><input id="wp_share" inputmode="numeric" value="${esc(d.share||'')}">
+  <label>Reason the tenant sees</label><input id="wp_reason" value="${esc(d.reason||'')}" placeholder="e.g. Window broken by a visitor">
+  <label>Collect it</label><select id="wp_via"><option value="bill" ${d.via!=='deposit'?'selected':''}>Add to their bill</option><option value="deposit" ${d.via==='deposit'?'selected':''}>Take from deposit at move-out</option></select>
+  <p class="small muted">The tenant must acknowledge it in their app before it is charged. They can also question it.</p></div>
+  <div class="foot"><button class="btn" onclick="App.close()">Cancel</button><button class="btn p" onclick="App.wpSave('${id}')">Save</button></div>`);
+}
+function wpWho(k){
+  if(k)WP.who=k;
+  document.querySelectorAll('#wp_seg button').forEach(b=>b.classList.toggle('p',b.dataset.k===WP.who));
+  const box=$('#wp_t');if(box)box.hidden=WP.who==='me';
+  const sh=$('#wp_share'),c=num(v('wp_cost'));
+  if(sh&&c&&(k||!sh.value))sh.value=WP.who==='split'?Math.round(c/2):c;
+}
+async function wpSave(id){
+  const r=S.requests[id];if(!r)return;const t=S.tenants[r.tenantId]||{},cost=num(v('wp_cost')),old=r.damage||{};
+  let d={...old,payer:WP.who,total:cost};const upd=[...(r.updates||[])],at=new Date().toISOString(),ex=$('#wp_exp');let ask=false;
+  if(WP.who!=='me'){const share=num(v('wp_share')),reason=v('wp_reason');if(!(share>0))return toast('Enter what the tenant pays');if(!reason)return toast('Write the reason the tenant sees')}
+  if(cost>0&&ex&&ex.checked&&!d.expenseId){const eid=uid('x');if(await put('expenses',eid,{cat:'Repairs & maintenance',amount:cost,date:today(),unitId:r.unitId||t.unitId||'',method:'M-Pesa',note:'Repair: '+(r.cat||'')+(r.text?' — '+r.text.slice(0,60):''),req:id,created:Date.now()}))d.expenseId=eid}
+  if(WP.who==='me'){
+    if(old.payer&&old.payer!=='me'&&old.status&&old.status!=='waived')upd.push({at,status:'waived',note:'Not charged to you'});
+    if(S.charges['r_'+id])await del('charges','r_'+id);
+    d={payer:'me',total:cost,expenseId:d.expenseId};
+  }else{
+    const share=num(v('wp_share')),reason=v('wp_reason'),via=v('wp_via')||'bill';
+    const same=old.status&&old.status!=='waived'&&num(old.share)===share&&old.reason===reason&&old.via===via;
+    d={...d,share,reason,via};
+    if(!same){d.status='awaiting';d.at=at;['ackAt','ackText','question','qAt','reply','chargeId','applied','chargedAt'].forEach(x=>delete d[x]);upd.push({at,status:'charge',note:KES(share)+' — '+reason});if(S.charges['r_'+id])await del('charges','r_'+id);ask=true}
+  }
+  if(!d.expenseId)delete d.expenseId;
+  if(await put('requests',id,{...r,damage:d,updates:upd})){if(ask)tell(r.tenantId,`the repair (${r.cat||'repair'}) cost ${KES(d.total||d.share)}. Your share is ${KES(d.share)}: ${d.reason}. It will be ${d.via==='deposit'?'taken from your deposit when you move out':'added to your bill'} once you acknowledge it. Please open the rent app to acknowledge it or question it.`);else{close();toast('Saved')}}
+}
+async function dmgApply(id,by){
+  const r=S.requests[id],d={...(r.damage||{})},at=new Date().toISOString();
+  if(d.via==='bill'){await put('charges','r_'+id,{tenantId:r.tenantId,desc:'Repair (tenant): '+(d.reason||r.cat||'damage'),amount:num(d.share),date:today(),auto:'r',req:id});d.chargeId='r_'+id}
+  d.status='charged';d.chargedAt=at;
+  return put('requests',id,{...r,damage:d,updates:[...(r.updates||[]),{at,status:'charged',note:by||''}]});
+}
+function dmgForce(id){const r=S.requests[id],d=r.damage||{};
+  modal(`<h3>Charge without the tenant’s answer?</h3><p class="small muted">${KES(d.share)} will be ${d.via==='deposit'?'taken from the deposit at move-out':'added to their bill now'}. The record shows that the tenant did not acknowledge it.</p><div class="foot"><button class="btn" onclick="App.close()">Cancel</button><button class="btn p" id="dfOk">Charge it</button></div>`);
+  $('#dfOk').onclick=async()=>{if(await dmgApply(id,'Charged without the tenant’s answer'))tell(r.tenantId,`I have ${d.via==='deposit'?'recorded':'added to your bill'} ${KES(d.share)} for the repair: ${d.reason}.`)};
+}
+function dmgCancel(id){const r=S.requests[id];askNote('Cancel this charge?','The tenant will not pay it.',async n=>{const d={...(r.damage||{}),status:'waived'};if(S.charges['r_'+id])await del('charges','r_'+id);if(await put('requests',id,{...r,damage:d,updates:[...(r.updates||[]),{at:new Date().toISOString(),status:'waived',note:n}]}))tell(r.tenantId,`I have cancelled the repair charge of ${KES(d.share)}.${n?' '+n:''}`)})}
+function dmgReply(id){const r=S.requests[id];askNote('Reply to the tenant','They see your reply and can acknowledge the charge.',async n=>{const d={...(r.damage||{}),status:'awaiting',reply:n,at:new Date().toISOString()};delete d.question;if(await put('requests',id,{...r,damage:d,updates:[...(r.updates||[]),{at:d.at,status:'reply',note:n}]}))tell(r.tenantId,`about the repair charge of ${KES(d.share)}: ${n} Please acknowledge it in the rent app.`)},{required:true,noteLabel:'Your reply'})}
+function dmgNudge(id){const r=S.requests[id],d=r.damage||{};tell(r.tenantId,`please acknowledge the repair charge of ${KES(d.share)} (${d.reason}) in the rent app, or question it there.`)}
+async function rqSet(id,status,note){
+  const r=S.requests[id];if(!r)return;
+  if(await rqUpdate(id,{status},status,note)){const lab={open:'reopened',progress:'in progress',fixed:'fixed'}[status]||status;tell(r.tenantId,`update on your repair (${r.cat||'repair'}): ${note?note:'it is '+lab+'.'}`)}
+}
+function rqNote(id){const r=S.requests[id];askNote('Note to the tenant','They see it in their app.',n=>rqSet(id,RQS[r.status]?r.status:'open',n),{required:true})}
+function repairs(){RF='repair';close();if(view!=='requests')location.hash='requests';else render()}
+function ntAccept(id){const r=S.requests[id];askNote('Accept move-out on '+dLabel(r.moveDate)+'?','',async n=>{if(await rqUpdate(id,{status:'accepted',reply:n||r.reply||''},'accepted',n))tell(r.tenantId,`I have received your notice. Your move-out date of ${dLabel(r.moveDate)} is agreed.${n?' '+n:''}`)})}
+function ntSuggest(id){const r=S.requests[id];askNote('Suggest another move-out date','The tenant can agree to it in their app.',async(n,d)=>{if(await rqUpdate(id,{status:'changed',proposedDate:d,changedAt:new Date().toISOString(),reply:n||''},'changed',dLabel(d)+(n?' — '+n:'')))tell(r.tenantId,`about your notice to move out: can we make the move-out date ${dLabel(d)}?${n?' '+n:''} Please agree in the rent app or reply here.`)},{date:r.moveDate,dateLabel:'New move-out date'})}
+function ntInspect(id){const r=S.requests[id];askNote('Book the move-out inspection','',async(n,d,tm)=>{if(await rqUpdate(id,{inspection:d,inspectionTime:tm},'inspection',dLabel(d)+(tm?' at '+tm:'')+(n?' — '+n:'')))tell(r.tenantId,`the move-out inspection of your house is on ${dLabel(d)}${tm?' at '+tm:''}. Please be there.${n?' '+n:''}`)},{date:r.moveDate,time:1,dateLabel:'Inspection date'})}
+function ntMoveOut(id){const r=S.requests[id];moveOut(r.tenantId,{date:r.status==='changed'?r.proposedDate:r.moveDate,notice:id})}
+function mtAnswer(id,st){const r=S.requests[id];askNote(st==='approved'?'Give more time to pay?':'Decline the request?',st==='approved'?`No late fee for ${mLabel(r.month)} before ${dLabel(r.payBy)}.`:'',async n=>{if(await rqUpdate(id,{status:st,reply:n},st,n))tell(r.tenantId,st==='approved'?`OK, please pay ${KES(r.amount)} by ${dLabel(r.payBy)}. There is no late fee before then.${n?' '+n:''}`:`sorry, I cannot give more time to pay this month.${n?' '+n:''}`)},{required:st==='declined'})}
+function qAnswer(id){const r=S.requests[id];askNote('Reply to the question',r.text||'',async n=>{if(await rqUpdate(id,{status:'answered',reply:n},'answered',n))tell(r.tenantId,`about your question${r.about?' ('+r.about+')':''}: ${n}`)},{required:true,noteLabel:'Your reply'})}
+async function uploadPics(files){const out=[];if(!files||!files.length)return out;if(!AS){toast('Photos need editor access');return out}
+  toast('Uploading '+files.length+' photo'+(files.length===1?'':'s')+'…');
+  for(const f of files){if(!/^image\//.test(f.type))continue;const b=await shrinkImage(f);try{const r=await AS.upload(b,{type:/^image\/(png|jpeg|webp)$/.test(b.type)?b.type:'image/jpeg'});out.push(r.id)}catch(e){toast('A photo failed to upload')}}
+  return out}
+function damageForm(tid){
+  modal(`<h3>Report damage</h3><p class="small muted" style="margin:0">Damage you found that the tenant should pay for. Next you set the amount.</p>
+  <label>Tenant</label><select id="dm_t">${tenantOptions(tid||'')}</select>
+  <label>What is damaged</label><select id="dm_c">${RCATS.map(c=>`<option>${c}</option>`).join('')}</select>
+  <label>Details</label><textarea id="dm_x" rows="3" placeholder="e.g. Glass of the front window is broken"></textarea>
+  <label>Photos (optional)</label><input type="file" id="dm_p" accept="image/*" multiple>
+  <div class="foot"><button class="btn" onclick="App.close()">Cancel</button><button class="btn p" id="dmOk" onclick="App.damageSave()">Next</button></div>`);
+}
+let dmBusy=false;
+async function damageSave(){
+  const tid=v('dm_t');if(!tid)return toast('Choose the tenant');if(dmBusy)return;dmBusy=true;$('#dmOk').disabled=true;
+  try{const t=S.tenants[tid],photos=await uploadPics($('#dm_p').files),id=uid('q'),at=new Date().toISOString();
+    if(await put('requests',id,{tenantId:tid,unitId:t.unitId||'',kind:'repair',source:'landlord',cat:v('dm_c'),text:(document.getElementById('dm_x').value||'').trim(),photos,status:'open',date:today(),created:at,updates:[{at,status:'open',note:'Found by landlord'}]})&&S.requests[id])whoPays(id,'tenant')}
+  finally{dmBusy=false}
+}
+const ROOMS=['Door and lock','Windows','Walls and ceiling','Floor','Kitchen area and sink','Bathroom and toilet','Shower and taps','Lights and sockets','Water meter','Electricity meter','Keys'];
+const CONDS=[['good','Good'],['fair','Fair'],['damaged','Damaged']];
+let IN=null;
+function inspect(tid,kind,id){
+  const t=S.tenants[tid];if(!t)return;
+  const f=id&&S.inspections[id]?[id,S.inspections[id]]:Object.entries(S.inspections).filter(([,i])=>i.tenantId===tid&&i.kind===kind).sort((a,b)=>(b[1].date||'').localeCompare(a[1].date||''))[0];
+  IN=f?{...JSON.parse(JSON.stringify(f[1])),id:f[0]}:{id:uid('i'),tenantId:tid,unitId:t.unitId||'',kind,date:today(),items:ROOMS.map(room=>({room,cond:'',note:'',photos:[],charge:''})),notes:'',status:'draft'};
+  inRender(true);
+}
+function inGrab(){if(!IN)return;const d=document.getElementById('in_date');if(d)IN.date=d.value||IN.date;const n=document.getElementById('in_notes');if(n)IN.notes=n.value}
+function inRender(top0){
+  const sh=$('.sheet'),top=sh&&!top0?sh.scrollTop:0,t=S.tenants[IN.tenantId]||{};
+  const before=IN.kind==='out'?Object.values(S.inspections).find(i=>i.tenantId===IN.tenantId&&i.kind==='in'):null;
+  const cl=k=>(CONDS.find(c=>c[0]===k)||[0,'Not checked'])[1];
+  const stl={draft:'Draft — the tenant can’t see it yet',sent:'Sent — waiting for the tenant to confirm',acknowledged:'Confirmed by the tenant'+(IN.ackAt?' on '+dLabel(dOf(IN.ackAt)):'')}[IN.status]||'';
+  modal(`<div class="row between"><h3>${IN.kind==='in'?'Move-in':'Move-out'} inspection</h3><button class="iconbtn" onclick="App.close()">×</button></div>
+  <p class="small muted" style="margin:0">${esc(unitShort(IN.unitId))} · ${esc(t.name||'')} · ${esc(stl)}</p>${IN.ackText?`<p class="small" style="margin:4px 0 0">Tenant’s comment: ${esc(IN.ackText)}</p>`:''}
+  <label>Date</label><input id="in_date" type="date" value="${esc(IN.date)}">
+  ${IN.items.map((it,i)=>{const b=before&&(before.items||[]).find(x=>x.room===it.room);return `<div class="smsrow"><div class="row between"><b>${esc(it.room)}</b>${b?`<span class="small muted">At move-in: ${esc(cl(b.cond))}</span>`:''}</div>
+   <div class="btns" style="margin:6px 0">${CONDS.map(([k,l])=>`<button class="btn sm ${it.cond===k?'p':''}${it.cond===k&&k==='damaged'?' bad':''}" onclick="App.inSet(${i},'cond','${k}')">${l}</button>`).join('')}</div>
+   <input placeholder="Note (optional)" value="${esc(it.note)}" oninput="App.inSet(${i},'note',this.value,1)">
+   ${IN.kind==='out'&&it.cond==='damaged'?`<input style="margin-top:6px" inputmode="numeric" placeholder="Charge to tenant (KES) — taken from deposit" value="${esc(it.charge)}" oninput="App.inSet(${i},'charge',this.value,1)">`:''}
+   <div class="photos">${(it.photos||[]).map((p,j)=>`<span class="ph"><img src="/_blob/${esc(p)}" alt="Photo of ${esc(it.room)}"><button class="x" aria-label="Remove photo" onclick="App.inDelPic(${i},${j})">×</button></span>`).join('')}<label class="btn sm" style="align-self:center">📷 Photo<input type="file" accept="image/*" multiple hidden onchange="App.inPic(${i},this)"></label></div></div>`}).join('')}
+  <div class="row" style="gap:6px;margin-top:6px"><input id="in_room" placeholder="Add another item, e.g. Wardrobe"><button class="btn sm" onclick="App.inAddRoom()">Add</button></div>
+  <label>General notes</label><textarea id="in_notes" rows="2">${esc(IN.notes)}</textarea>
+  <div class="foot"><button class="btn" onclick="App.inSave(false)">Save draft</button><button class="btn p" onclick="App.inSave(true)">${IN.status==='draft'?'Save and send to tenant':'Save and send again'}</button></div>`);
+  const s2=$('.sheet');if(s2)s2.scrollTop=top;
+}
+function inSet(i,k,val,quiet){inGrab();IN.items[i][k]=val;if(!quiet)inRender()}
+async function inPic(i,input){inGrab();const ids=await uploadPics(input.files);IN.items[i].photos=[...(IN.items[i].photos||[]),...ids];inRender()}
+function inDelPic(i,j){inGrab();IN.items[i].photos.splice(j,1);inRender()}
+function inAddRoom(){inGrab();const n=v('in_room');if(!n)return toast('Type the item first');IN.items.push({room:n,cond:'',note:'',photos:[],charge:''});inRender()}
+async function inSave(send){
+  inGrab();const o={...IN},id=IN.id;delete o.id;
+  if(send){o.status='sent';o.sentAt=new Date().toISOString();delete o.ackAt;delete o.ackText}
+  o.updated=Date.now();if(!o.created)o.created=Date.now();
+  if(await put('inspections',id,o)){if(send)tell(IN.tenantId,`the ${IN.kind==='in'?'move-in':'move-out'} inspection report for your house is ready. Please check it in the rent app and confirm it.`);else{close();toast('Draft saved')}}
+}
+function vPeople(){
+  const T=tenantsSorted().filter(([,t])=>!q||(t.name+' '+t.phone+' '+unitName(t.unitId)).toLowerCase().includes(q.toLowerCase()));
+  const act=T.filter(([,t])=>!t.moveOut),past=T.filter(([,t])=>t.moveOut);
+  const it=([id,t])=>{const i=monthInfo(id,CUR),lv=t.moveOut?'':leavingOf(id);return `<div class="item" onclick="App.tenant('${id}')"><div class="main"><div class="t">${esc(t.name)}</div><div class="m">${esc(unitName(t.unitId))} · ${esc(t.phone||'no phone')}${lv?' · leaving '+dLabel(lv):''}</div></div><div class="amt"><div class="${i.end>0?'pos':'neg'}">${i.end>0?KES(i.end):i.end<0?KES(-i.end)+' cr':'Clear'}</div><span class="pill ${pillCls(i.st)}">${i.st}</span></div></div>`};
+  const U=Object.entries(S.units).sort((a,b)=>unitName(a[0]).localeCompare(unitName(b[0]),undefined,{numeric:true}));
+  return `<input id="q" class="search" placeholder="Search name, phone or house" value="${esc(q)}" oninput="App.search(this.value)">
+  <div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Tenants (${act.length})</h2><button class="btn sm p" onclick="App.tenantForm()">+ Tenant</button></div>
+  ${act.length?`<div class="list">${act.map(it).join('')}</div>`:`<div class="card empty"><b>No tenants yet</b>Add houses first, then add tenants to them.</div>`}
+  <h2>Houses (${U.length})</h2>
+  ${U.length?`<div class="list">${U.map(([id,u])=>{const o=occupant(id),lv=o?leavingOf(o[0]):'';return `<div class="item" onclick="${o?`App.tenant('${o[0]}')`:`App.unitForm('${id}')`}"><div class="main"><div class="t">${esc(u.label)}</div><div class="m">${o?esc(o[1].name):'Vacant'}${lv?' · leaving '+dLabel(lv):''}</div></div><span class="pill ${o?(lv?'partial':''):'grey'}">${o?(lv?'Leaving':'Occupied'):'Vacant'}</span></div>`}).join('')}</div>`:''}
+  <div class="btns" style="margin-bottom:12px"><button class="btn sm" onclick="location.hash='units'">Manage houses</button><button class="btn sm" onclick="App.notices()">📣 Announcements</button>${SRV?'<a class="btn sm" href="/admin/pins">🔑 Tenant PINs and login link</a>':''}</div>
+  ${past.length?`<h2>Moved out (${past.length})</h2><div class="list">${past.map(it).join('')}</div>`:''}`;
+}
+function refundSent(tid){const t=S.tenants[tid];askNote('Deposit refund sent','The tenant sees it in their app.',async(n,d)=>{const mo={...(t.moveOutInfo||{}),refundSent:{date:d,ref:n}};if(await put('tenants',tid,{...t,moveOutInfo:mo}))tell(tid,`your deposit refund of ${KES(mo.refund)} was sent on ${dLabel(d)}${n?' ('+n+')':''}.`)},{date:today(),dateLabel:'Date sent',noteLabel:'M-Pesa code'})}
+function restoreZip(input){const f=input.files[0];input.value='';if(!f)return;
+  modal(`<h3>Restore ${esc(f.name)}?</h3><p class="small muted">All records, PINs and photos are replaced with the ones in the backup. What you have now is kept on the server first, in the backup folder.</p><div class="foot"><button class="btn" onclick="App.close()">Cancel</button><button class="btn p" id="rzOk">Restore</button></div>`);
+  $('#rzOk').onclick=async()=>{$('#rzOk').disabled=true;try{const r=await fetch('/api/restore',{method:'POST',headers:{'X-App':'1','Content-Type':'application/zip'},body:f});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Restore failed');close();toast('Backup restored');setTimeout(()=>location.reload(),900)}catch(e){close();toast(e.message)}};
+}
+
+window.App={seenAll,reqFilter,goReq,whoPays,wpWho,wpSave,dmgForce,dmgCancel,dmgReply,dmgNudge,ntAccept,ntSuggest,ntInspect,ntMoveOut,mtAnswer,qAnswer,damageForm,damageSave,inspect,inSet,inPic,inDelPic,inAddRoom,inSave,refundSent,restoreZip,notices,noticeForm,noticeSave,noticeDel,repairs,rqSet,rqNote,rqCost,agreement,dlAgreement,agrEdit,agrSave,agrDefault:()=>AGR_DEFAULT,goTax:M=>{expMonth=M;location.hash='expenses'},docAdd,docOpen,docSave,docDel,payTax,lateFees,applyLate,moveOut,moSet,moAdd,moCalc,saveMoveOut,moView,moShot:id=>shot(moOps(id)),expSms,readExpSms,xsSet,saveExpSms,expForm,saveExp,delExp,exportExpenses,shiftExpMonth:d=>{expMonth=addM(expMonth,d);render()},rcShot,blShot,rentChange,saveRentChange,rcImg,blImg,readings,rdMonth,rdCalc,saveReadings,bill,billsAll,billMonth,dlBill,dlBills,dlReceipt,close,unitForm,saveUnit,delUnit,bulkUnits,saveBulk,tenantForm,unitRent,saveTenant,delTenant,tenant,statement,remind,remindAll,payForm,savePay,delPay,payment,chargeForm,saveCharge,delCharge,smsImport,readSms,smsSet,saveSms,saveSettings,exportBalances,exportPayments,backup,restore,doRestore,
   copyLast:()=>copy(LAST),search:s=>{q=s;const pos=$('#q').selectionStart;render();const e=$('#q');e.focus();e.setSelectionRange(pos,pos)},
   shiftMonth:d=>{month=addM(month,d);render()},shiftPayMonth:d=>{payMonth=addM(payMonth,d);render()}};
 init();

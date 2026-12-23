@@ -2,11 +2,22 @@
 
 Landlord app at `/admin`; tenants log in at `/` with their phone number and PIN. Python standard library only — no packages to install.
 
-**Tenant pages:** Home (amount due and status, how to pay, this month's bill with meter readings, water/electricity use, latest receipts, landlord notices), Bills (every month, printable bill slip), Receipts (printable receipt slips), Repairs (report a problem with a photo and follow its progress) and Me (tenancy details, documents, call/WhatsApp the landlord). Tenants only ever see their own account.
+**Tenant pages (one tab per task):**
+- **Home** — highlights only: amount due with *Pay now*, anything that needs an answer, landlord notices, *New for you* alerts, shortcuts.
+- **Pay** — M-Pesa prompt (when set up), one line for paying by hand (e.g. *Send to Pochi la Biashara*), all receipts.
+- **Bills** — every month's bill, water and electricity use, and a printable statement for any months.
+- **Requests** — report a repair (with photo), give notice to move out, ask for more time to pay, ask a question; acknowledge or question a repair charge.
+- **Me** — tenancy and deposit, inspection reports, documents, WhatsApp number, change PIN.
 
-**Pay with an M-Pesa prompt:** with the M-Pesa settings below, a tenant enters an amount on Home and taps *Send M-Pesa prompt*; their phone asks for the M-Pesa PIN, and the payment and receipt are recorded by themselves.
+**Landlord app (one tab per task):** Home (collected, owed, alerts, next tasks), Month (readings → bills → money in → reminders and late fees), Requests (repairs and who pays, notices to move out, more time, questions, damage you found), People (tenants, houses, announcements, PINs), More (expenses and tax, backup, settings).
 
-**Landlord app extras:** Notices (shown to all tenants until an end date, optional WhatsApp send) and Repairs (mark in progress or fixed, add notes the tenant sees, record the cost as an expense).
+- **Repairs the tenant caused:** choose who pays (you, tenant or split). The tenant's share is charged only after they acknowledge it in their app, or they can question it. It goes on their bill or is taken from the deposit at move-out. The repair cost is recorded as your expense.
+- **Notice to move out:** the tenant picks a date at least one notice period away (from the tenancy agreement). You accept it or suggest another date, book the inspection, then *Move out* fills the deposit deductions.
+- **More time to pay:** if you approve, no late fee for that month before the agreed date.
+- **Inspections:** move-in and move-out checklists, room by room, with photos. The tenant confirms the report in their app.
+- **Alerts:** in the app for tenants and landlord; after each action the landlord app offers a ready WhatsApp message. Tenants can also send their request to you on WhatsApp.
+- **Leak alert** when a house uses at least twice its usual water.
+- **Backup:** More → Backup downloads one file with all records, PINs, photos and documents; *Restore from backup* puts it back (the replaced records are kept in `RENT_DATA/backup/`).
 
 ## Homedroid deployment settings
 

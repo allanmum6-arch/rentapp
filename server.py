@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Rent app server: landlord at /admin, tenants at /. Python standard library only."""
-import json,os,re,time,secrets,hashlib,hmac,threading,shutil,datetime,html,base64
+import json,os,re,time,secrets,hashlib,hmac,threading,shutil,datetime,html,base64,io,zipfile
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import parse_qs,quote
 import urllib.request,urllib.error
@@ -9,7 +9,7 @@ ROOT=os.path.dirname(os.path.abspath(__file__));PORT=int(os.environ.get('PORT') 
 DATA=os.path.abspath(os.path.expanduser(os.environ.get('RENT_DATA') or ROOT+'/data'))
 try:os.makedirs(DATA+'/files',exist_ok=True);os.makedirs(DATA+'/backup',exist_ok=True)
 except OSError as e:raise SystemExit('Cannot use the records folder %s (%s). Set RENT_DATA to a folder the app can write to.'%(DATA,e))
-COLS=['units','tenants','payments','charges','readings','expenses','notices','requests'];LOCK=threading.RLock();SESS={};FAIL={}
+COLS=['units','tenants','payments','charges','readings','expenses','notices','requests','inspections'];LOCK=threading.RLock();SESS={};FAIL={}
 def load(name,d):
     try:
         with open(DATA+'/'+name) as f:return json.load(f)
@@ -20,7 +20,7 @@ def save(name,o):
 DB=load('db.json',{})
 for _c in COLS:DB.setdefault(_c,{})
 DB.setdefault('settings',{})
-PINS=load('pins.json',{});ADMIN=load('admin.json',None)
+PINS=load('pins.json',{});ADMIN=load('admin.json',None);SEEN=load('seen.json',{})
 TZ=datetime.timezone(datetime.timedelta(hours=float(os.environ.get('TZ_HOURS') or 3)))  # Kenya time
 def now():return datetime.datetime.now(TZ)
 def today():return now().date()
@@ -133,8 +133,9 @@ def pins_page():
     for tid,t in sorted(DB['tenants'].items(),key=lambda x:x[1].get('name','')):
         if t.get('moveOut'):continue
         if tid not in PINS:PINS[tid]='%06d'%secrets.randbelow(10**6)
-        msg=quote(f"Hello {t['name'].split()[0]}, see your rent account at {HOST[0]} (on our Wi-Fi). Login with this phone number and PIN {PINS[tid]}")
-        out+=f"<tr><td>{E(t['name'])}<br>{E(t.get('phone'))}<td><b>{PINS[tid]}</b><td><a href='https://wa.me/254{p9(t.get('phone'))}?text={msg}'>Send</a><td><form method=post action=/admin/reset><input type=hidden name=id value='{E(tid)}'><button>New</button></form>"
+        own=isinstance(PINS[tid],dict)
+        msg=quote(f"Hello {t['name'].split()[0]}, see your rent account at {HOST[0]} (on our Wi-Fi). Log in with this phone number and "+("the PIN you chose." if own else f"PIN {PINS[tid]}"))
+        out+=f"<tr><td>{E(t['name'])}<br>{E(t.get('phone'))}<td>"+("<i>Chosen by tenant</i>" if own else f"<b>{PINS[tid]}</b>")+f"<td><a href='https://wa.me/254{p9(t.get('phone'))}?text={msg}'>Send</a><td><form method=post action=/admin/reset><input type=hidden name=id value='{E(tid)}'><button>New</button></form>"
     save('pins.json',PINS)
     return page(f"<h2>Tenant PINs</h2><p><a href=/admin>Back to app</a></p><table>{out}</table>")+mp_admin()
 HOST=['']
@@ -200,7 +201,7 @@ main>.card:nth-of-type(2){animation-delay:.06s}main>.card:nth-of-type(3){animati
 .cats label{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border:1.5px solid var(--line);border-radius:14px;font-size:12px;font-weight:700;text-align:center;cursor:pointer;min-height:72px;justify-content:center}
 .cats input:checked+label{border-color:var(--pri);background:var(--soft);color:var(--pri)}
 .cats input:focus-visible+label{outline:2px solid var(--pri);outline-offset:2px}
-textarea,input[type=tel],input[type=password],input[type=text]{width:100%;font:inherit;color:inherit;background:var(--bg);border:1.5px solid var(--line);border-radius:14px;padding:12px}
+textarea,select,input[type=tel],input[type=password],input[type=text],input[type=date]{width:100%;font:inherit;color:inherit;background:var(--bg);border:1.5px solid var(--line);border-radius:14px;padding:12px}
 textarea:focus,input:focus{outline:none;border-color:var(--pri)}
 label.f{display:block;font-size:13px;font-weight:700;color:var(--mute);margin:10px 0 4px}
 .photo{display:flex;align-items:center;gap:10px;margin:10px 0;padding:12px;border:1.5px dashed var(--line);border-radius:14px;cursor:pointer;color:var(--mute);font-weight:700}
@@ -241,6 +242,15 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--mute);margin:10
 @keyframes pop{from{transform:scale(.5);opacity:0}to{transform:none;opacity:1}}
 @keyframes draw{to{stroke-dashoffset:0}}
 .stkst .t{font-variant-numeric:tabular-nums;font-weight:800;color:var(--pri);font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{display:flex;align-items:center;gap:10px;min-height:58px;padding:12px;border:1.5px solid var(--line);border-radius:16px;color:var(--ink);text-decoration:none;font-weight:700;font-size:14px;line-height:1.25}
+.tile svg{color:var(--pri);flex:none}.tile:active{background:var(--soft)}
+.act{border-color:var(--amber);border-width:1.5px}.act>.h{color:var(--amber)}.okc{border-color:var(--pri);border-width:1.5px}
+.when{font-size:11.5px;font-weight:600;color:var(--mute);white-space:nowrap}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--pri);margin-right:6px;vertical-align:1px}
+.rq{display:block}.rq .kv{font-size:13.5px}.reply{margin-top:8px;padding:9px 11px;border-radius:12px;background:var(--soft);font-size:13.5px}
+.dmg{margin-top:10px;padding:12px;border-radius:14px;border:1.5px dashed var(--line)}
+.photos{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.photos img{width:84px;height:84px;object-fit:cover;border-radius:10px;display:block}
+.slip.wide{max-width:640px}.st{width:100%;border-collapse:collapse;font-size:12px}.st th,.st td{padding:5px 3px;border-bottom:1px dashed #999;text-align:left;vertical-align:top}.st td:first-child{white-space:nowrap}.st .n{text-align:right;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.ring.ok path{stroke-dashoffset:0}}
 @media print{.top,.tabs,.noprint{display:none!important}body{background:#fff;padding:0}main{margin:0}.slip{filter:none;margin:0 auto}}
 """
@@ -249,7 +259,12 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-co
 const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 document.querySelectorAll('[data-count]').forEach(el=>{const v=+el.dataset.count;if(rm||!v){el.textContent=v.toLocaleString('en-KE');return}const t0=performance.now();const f=n=>{const k=Math.min(1,(n-t0)/850);el.textContent=Math.round(v*(1-Math.pow(1-k,3))).toLocaleString('en-KE');if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)});
 requestAnimationFrame(()=>requestAnimationFrame(()=>document.querySelectorAll('.bar i[data-w]').forEach(i=>i.style.width=i.dataset.w+'%')));
-if(location.search.indexOf('sent=1')>-1)toast('Sent — your landlord will see it');})();</script>"""
+document.addEventListener('submit',async ev=>{const f=ev.target.closest('form[data-post]');if(!f)return;ev.preventDefault();if(f.dataset.confirm&&!confirm(f.dataset.confirm))return;
+const o={};new FormData(f).forEach((v,k)=>o[k]=typeof v==='string'?v.trim():v);if(ev.submitter&&ev.submitter.name)o[ev.submitter.name]=ev.submitter.value;
+const bs=f.querySelectorAll('button');bs.forEach(b=>b.disabled=true);let j={};
+try{const r=await fetch(f.dataset.post,{method:'POST',headers:{'Content-Type':'application/json','X-T':'1'},body:JSON.stringify(o)});j=await r.json()}catch(x){j={error:'No connection. Are you on the house Wi-Fi?'}}
+bs.forEach(b=>b.disabled=false);if(j.error){toast(j.error);return}if(j.go){location.href=j.go;return}toast(j.msg||'Saved');if(j.reset)f.reset();if(j.reload)setTimeout(()=>location.reload(),900)});
+})();</script>"""
 ICON={'home':'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
 'bill':'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
 'receipt':'<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
@@ -264,7 +279,7 @@ ICON={'home':'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"
 'phone':'<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>',
 'wallet':'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',
 'camera':'<path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/>',
-'check':'<path d="M20 6 9 17l-5-5"/>','x':'<path d="M6 6l12 12M18 6 6 18"/>','send':'<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
+'check':'<path d="M20 6 9 17l-5-5"/>','x':'<path d="M6 6l12 12M18 6 6 18"/>','door':'<path d="M5 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><path d="M13.5 12h.01"/>','calendar':'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>','help':'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .8c0 1.7-2.5 2.2-2.5 3.6"/><path d="M12 17.2h.01"/>','alert':'<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>','clipboard':'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="m9 12 2 2 4-4"/>','lock':'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>','bell':'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/>','send':'<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
 'clock':'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 'logout':'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
 'print':'<path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
@@ -285,7 +300,7 @@ def manifest():
     n=ST().get('name') or 'Rent'
     return json.dumps({'name':n,'short_name':n if len(n)<=15 else n.split()[0],'start_url':'/','scope':'/','display':'standalone','background_color':'#0f7a4c','theme_color':'#0f7a4c',
         'icons':[{'src':'/icon-192.png','sizes':'192x192','type':'image/png'},{'src':'/icon-512.png','sizes':'512x512','type':'image/png','purpose':'any maskable'}]})
-TABS=[('home','/','home','Home'),('bills','/bills','bill','Bills'),('receipts','/receipts','receipt','Receipts'),('repairs','/repairs','wrench','Repairs'),('me','/me','user','Me')]
+TABS=[('home','/','home','Home'),('pay','/pay','wallet','Pay'),('bills','/bills','bill','Bills'),('requests','/requests','chat','Requests'),('me','/me','user','Me')]
 def initials(n):return ''.join(w[0] for w in str(n or '').split()[:2]).upper() or '?'
 def tpage(tid,tab,heading,body,back=None):
     t=DB['tenants'][tid];unit=unit_label(t)
@@ -328,19 +343,20 @@ def greet():
     h=now().hour;return 'Good morning' if h<12 else 'Good afternoon' if h<17 else 'Good evening'
 def grace():
     g=ST().get('penaltyGrace');return int(num(g)) if g not in(None,'') else 5
+def pay_label(t):
+    s=ST();name=(s.get('payName') or '').strip();no=(s.get('payNo') or '').strip();k=name.lower()
+    if 'pochi' in k:return 'Send to Pochi la Biashara',no,''
+    if 'till' in k or 'buy goods' in k:return 'Pay to Buy Goods till',no,''
+    if 'paybill' in k or 'pay bill' in k:return 'Pay to Paybill',no,'Account number: '+unit_label(t)
+    if 'bank' in k:return name,no,''
+    if 'send money' in k or not name:return 'Send money to',no,''
+    return name,no,''
 def pay_card(t,due=0):
-    s=ST();name=s.get('payName') or '';no=s.get('payNo') or '';stk=mp_on()
-    if not(name or no or stk):return ''
-    k=name.lower();unit=unit_label(t);manual=''
-    if name or no:
-        if 'pochi' in k:steps=['M-PESA','Lipa na M-PESA','Pochi la Biashara','Enter '+no,'Amount & PIN']
-        elif 'till' in k or 'buy goods' in k:steps=['M-PESA','Lipa na M-PESA','Buy Goods','Till '+no,'Amount & PIN']
-        elif 'paybill' in k or 'pay bill' in k:steps=['M-PESA','Lipa na M-PESA','Pay Bill','Business '+no,'Account '+unit,'Amount & PIN']
-        elif 'bank' in k:steps=[]
-        else:steps=['M-PESA','Send Money','Enter '+no,'Amount & PIN']
-        flow=('<div class="flow" aria-label="Steps">'+'<i>›</i>'.join('<span>'+E(x)+'</span>' for x in steps)+'</div>') if steps and no else ''
-        box='<div class="paybox"><div><div class="sub">'+E(name)+'</div><div class="no">'+E(no)+'</div></div>'+(('<button class="btn" type="button" data-copy="'+E(no)+'">'+ico('copy',18)+'Copy</button>') if no else '')+'</div>'
-        manual=box+flow+'<div class="sub" style="margin-top:10px">Pay from your registered phone number so the payment is matched to your house.</div>'
+    s=ST();label,no,extra=pay_label(t);stk=mp_on();has=bool(no or (s.get('payName') or '').strip())
+    if not(has or stk):return ''
+    manual=''
+    if has:manual=('<div class="paybox"><div><div class="sub">'+E(label)+'</div><div class="no">'+E(no)+'</div>'+('<div class="sub">'+E(extra)+'</div>' if extra else '')+'</div>'
+                   +(('<button class="btn" type="button" data-copy="'+E(no)+'">'+ico('copy',18)+'Copy</button>') if no else '')+'</div>')
     if not stk:return card(ico('wallet')+'How to pay',manual)
     amt=str(int(-(-due//1))) if due>0 else ''
     form=('<form id="stk" novalidate><div class="stkhead"><span class="ic ok">'+ico('phone',20)+'</span><div><div style="font-weight:800">Pay with an M-Pesa prompt</div>'
@@ -350,7 +366,7 @@ def pay_card(t,due=0):
           '<button class="btn full" type="submit" style="margin-top:12px">'+ico('send',18)+'<span>Send M-Pesa prompt</span></button></form>'
           '<div id="stk_st" class="stkst" role="status" aria-live="polite" hidden></div>')
     js=STKJS.replace('__ICO__',json.dumps({'wait':ico('phone',34),'ok':ico('check',38),'bad':ico('x',34),'warn':ico('clock',34)})).replace('__WAIT__',str(MP_WAIT+40))
-    return card(ico('wallet')+'Pay rent',form+('<div class="or"><span>or pay yourself</span></div>'+manual if manual else ''))+js
+    return card(ico('wallet')+'Pay with M-Pesa',form+('<div class="or"><span>or pay yourself</span></div>'+manual if manual else ''))+js
 STKJS=r"""<script>(()=>{const f=document.getElementById('stk');if(!f)return;const st=document.getElementById('stk_st'),b=f.querySelector('button'),lbl=b.innerHTML,ICO=__ICO__;
 const fmt=n=>Number(n).toLocaleString('en-KE'),esc=x=>String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const view=(tone,title,text,btns)=>{st.innerHTML='<div class="ring '+tone+'">'+ICO[tone]+'</div><h3>'+title+'</h3><div class="sub">'+text+'</div>'+(btns?'<div class="btns" style="margin-top:16px">'+btns+'</div>':'');st.hidden=false;f.hidden=true};
@@ -386,47 +402,6 @@ def usage_card(t,cur):
         bars=''.join('<div><span class="v">%s</span><b class="%s" style="height:%dpx"></b><span>%s</span></div>'%('{:,.0f}'.format(v) if v is not None else '–',col,4+round((v or 0)/mx*78),mshort(m)) for m,v in vals)
         out+='<div class="sub" style="display:flex;align-items:center;gap:6px;margin-top:6px;font-weight:700">'+ico(icon,16)+name+' — units used each month</div><div class="chart">'+bars+'</div>'
     return card(ico('chart')+'Your water and electricity use',out) if out else ''
-def t_home(tid):
-    t=DB['tenants'][tid];s=ST();cur=today().strftime('%Y-%m');L=ledger(tid);b=bill(tid,cur,L)
-    first=(t.get('name') or '').split()[0] if t.get('name') else ''
-    body=''
-    for n in active_notices()[:5]:
-        new=bool(n.get('date')) and (today()-datetime.date.fromisoformat(n['date'][:10])).days<=3
-        body+=card(ico('megaphone')+E(n.get('title'))+(' <span class="pill vio">New</span>' if new else ''),'<div>'+E(n.get('body')).replace('\n','<br>')+'</div><div class="sub" style="margin-top:8px">'+dl(n.get('date'))+'</div>','notice')
-    due=b['due'];total=b['total'];paid=b['paid'];dd=due_date(t,cur);days=(datetime.date.fromisoformat(dd)-today()).days
-    if due>0:
-        amt_label,amt='Amount due',due
-        if days>0:when='Due in %d day%s · %s'%(days,'' if days==1 else 's',dl(dd));tone,st=('warn','Partly paid') if paid>0 else ('info','Not paid yet')
-        elif days==0:when='Due today';tone,st=('warn','Partly paid') if paid>0 else ('warn','Due today')
-        else:when='%d day%s late · was due %s'%(-days,'' if days==-1 else 's',dl(dd));tone,st='bad','Overdue'
-    else:
-        amt_label,amt=('All paid up',0) if round(due)==0 else ('In credit',-due);when='Nothing to pay right now' if round(due)==0 else 'You have paid ahead';tone,st='ok','Paid'
-    pct=100 if total<=0 or due<=0 else max(0,min(100,round(paid/total*100)))
-    hero='<div class="row"><span class="sub" style="font-weight:700">'+amt_label+'</span><span class="pill '+tone+'">'+st+'</span></div>'
-    hero+='<div class="big">KES <span data-count="%d">%s</span></div>'%(round(amt),money(amt))
-    hero+='<div class="sub" style="display:flex;align-items:center;gap:6px;margin-top:4px">'+ico('clock',15)+E(when)+'</div>'
-    if total>0:hero+='<div class="bar %s"><i data-w="%d"></i></div><div class="sub">Paid %s of %s this month</div>'%(tone,pct,kes(paid),kes(total))
-    pen=num(s.get('penaltyAmt'))
-    if due>0 and pen>0:
-        lastday=datetime.date.fromisoformat(dd)+datetime.timedelta(days=grace())
-        if today()<=lastday:hero+='<div class="late warn">Pay by '+dl(str(lastday))+' to avoid a '+kes(pen)+' late fee.</div>'
-    body+=card('',hero)
-    body+=('<section class="card" id="a2hs" hidden><div class="h">'+ico('home')+'Keep this on your phone</div>'
-           '<div class="sub" style="margin-bottom:10px">Add this page to your Home screen and it opens like an app — no typing next time.</div>'
-           '<div class="flow" style="margin:0 0 12px"><span>Chrome ⋮ menu</span><i>›</i><span>Add to Home screen</span><i>›</i><span>Add</span></div>'
-           '<button class="btn ghost full" type="button" onclick="try{localStorage.setItem(\'a2hs\',\'1\')}catch(e){}this.closest(\'section\').hidden=true">Done</button></section>'
-           '<script>(()=>{let d=false;try{d=localStorage.getItem("a2hs")==="1"}catch(e){}if(!d&&!matchMedia("(display-mode: standalone)").matches)document.getElementById("a2hs").hidden=false})()</script>')
-    body+=pay_card(t,due)
-    lab,amount=due_label(b)
-    lines=bill_lines(b) or '<div class="empty">No charges yet this month.</div>'
-    body+=card(ico('bill')+E(ml(cur))+' bill<a class="more" href="/bill/'+cur+'">Full bill ›</a>',lines+'<div class="li tot"><div class="grow">'+lab+'</div><b>'+amount+'</b></div>')
-    body+=usage_card(t,cur)
-    P=sorted([(pid,p) for pid,p in DB['payments'].items() if p.get('tenantId')==tid],key=lambda x:(x[1].get('date',''),x[1].get('created',0)),reverse=True)[:3]
-    if P:body+=card(ico('receipt')+'Latest receipts<a class="more" href="/receipts">All ›</a>',''.join(line('check','ok',rno(p)+' · '+kes(num(p.get('amount'))),dl(p.get('date'))+' · '+(p.get('method') or ''),'','/receipt/'+pid) for pid,p in P))
-    R=[r for r in DB['requests'].values() if r.get('tenantId')==tid and r.get('status','open')!='fixed']
-    if R:body+=card(ico('wrench')+'Repairs<a class="more" href="/repairs">View ›</a>','<div class="sub">%d request%s being handled. Your landlord updates them here.</div>'%(len(R),'' if len(R)==1 else 's'))
-    else:body+=card(ico('wrench')+'Something not working?','<div class="sub" style="margin-bottom:10px">Report a leak, a broken lock or a power problem with a photo.</div><a class="btn ghost full" href="/repairs">Report a problem</a>')
-    return tpage(tid,'home',E(greet()+(', '+first if first else '')),body)
 def t_bills(tid):
     t=DB['tenants'][tid];cur=today().strftime('%Y-%m');mi=(t.get('moveIn') or '')[:7];L=ledger(tid)
     if not mi:return tpage(tid,'bills','Your bills',card('','<div class="empty">No bills yet.</div>'))
@@ -437,7 +412,7 @@ def t_bills(tid):
         b=bill(tid,m,L);lab,cls=status(b);charged=sum(r['dr'] for r in b['items'])
         rows+='<a class="li" href="/bill/'+m+'"><span class="ic vio">'+ico('bill',20)+'</span><div class="grow"><div style="font-weight:800">'+ml(m)+'</div><div class="sub">Charged '+kes(charged)+' · Paid '+kes(b['paid'])+'</div></div><span class="pill '+cls+'">'+lab+'</span><span class="chev">'+ico('chev',18)+'</span></a>'
         m=prevm(m);n+=1
-    return tpage(tid,'bills','Your bills',card('',stats)+card(ico('bill')+'Month by month',rows))
+    return tpage(tid,'bills','Your bills',card('',stats)+card(ico('bill')+'Month by month',rows)+usage_card(t,cur)+statement_form(t))
 def slip_head(title,no_label,no,date_label,date):
     s=ST();h='<div class="c b xl">'+E(s.get('name') or 'Rent')+'</div>'
     for x in(s.get('address'),('Tel: '+s['phone']) if s.get('phone') else '',('PIN: '+s['pin']) if s.get('pin') else ''):
@@ -456,14 +431,8 @@ def t_bill(tid,m):
     l2,_=due_label(b);x+='<hr class="d"><div class="lr b xl"><span>'+('AMOUNT DUE' if b['due']>0 else l2.upper())+'</span><span>KES '+m2(abs(b['due']))+'</span></div>'
     if s.get('payName') or s.get('payNo'):x+='<hr><div class="c sm">PAY VIA</div><div class="c b">'+E(s.get('payName'))+'</div><div class="c b xl">'+E(s.get('payNo'))+'</div>'
     x+='<hr><div class="c sm">Thank you.</div></div>'
-    x+='<div class="btns noprint" style="max-width:380px;margin:0 auto 12px"><button class="btn" type="button" onclick="print()">'+ico('print',18)+'Print / save</button><a class="btn ghost" href="/bills">All bills</a></div>'
+    x+='<div class="btns noprint" style="max-width:380px;margin:0 auto 12px"><button class="btn" type="button" onclick="print()">'+ico('print',18)+'Print / save</button><a class="btn ghost" href="/req/question?about='+quote(ml(m)+' bill')+'">Question this bill</a></div>'
     return tpage(tid,'bills',E(ml(m))+' bill','<div style="padding-top:20px">'+x+'</div>',back='/bills')
-def t_receipts(tid):
-    P=sorted([(pid,p) for pid,p in DB['payments'].items() if p.get('tenantId')==tid],key=lambda x:(x[1].get('date',''),x[1].get('created',0)),reverse=True)
-    tot=sum(num(p.get('amount')) for _,p in P)
-    head=card('','<div class="row"><div><div class="sub" style="font-weight:700">Total paid</div><div class="big">KES <span data-count="%d">%s</span></div></div><span class="ic ok" style="width:52px;height:52px;border-radius:16px">%s</span></div><div class="sub" style="margin-top:6px">%d payment%s · tap one to see the receipt</div>'%(round(tot),money(tot),ico('receipt',26),len(P),'' if len(P)==1 else 's'))
-    rows=''.join(line('check','ok',rno(p)+' · '+kes(num(p.get('amount'))),dl(p.get('date'))+' · '+(p.get('method') or '')+((' · '+p['ref']) if p.get('ref') else ''),'','/receipt/'+pid) for pid,p in P)
-    return tpage(tid,'receipts','Your receipts',head+card(ico('receipt')+'Payments',rows or '<div class="empty">No payments recorded yet.</div>'))
 def t_receipt(tid,pid):
     t=DB['tenants'][tid];p=DB['payments'][pid];s=ST();amt=num(p.get('amount'));L=ledger(tid)
     bal=next((r['bal'] for r in L if r.get('id')==pid),L[-1]['bal'] if L else 0)
@@ -478,12 +447,264 @@ def t_receipt(tid,pid):
     x+='<div class="lr b"><span>'+('Credit' if bal<0 else 'Balance')+'</span><span>KES '+m2(abs(bal))+'</span></div>'
     if p.get('receivedBy'):x+='<div style="margin-top:8px">Received by: '+E(p['receivedBy'])+'</div>'
     x+='<hr><div class="c sm">'+E(s.get('receiptFooter') or 'Thank you for your payment.')+'</div></div>'
-    x+='<div class="btns noprint" style="max-width:380px;margin:0 auto 12px"><button class="btn" type="button" onclick="print()">'+ico('print',18)+'Print / save</button><a class="btn ghost" href="/receipts">All receipts</a></div>'
-    return tpage(tid,'receipts','Receipt '+E(rno(p)),'<div style="padding-top:20px">'+x+'</div>',back='/receipts')
+    x+='<div class="btns noprint" style="max-width:380px;margin:0 auto 12px"><button class="btn" type="button" onclick="print()">'+ico('print',18)+'Print / save</button><a class="btn ghost" href="/pay#receipts">All receipts</a></div>'
+    return tpage(tid,'pay','Receipt '+E(rno(p)),'<div style="padding-top:20px">'+x+'</div>',back='/pay#receipts')
 CATS=[('Water / plumbing','drop'),('Electricity','bolt'),('Door / window / lock','key'),('Toilet / drainage','toilet'),('Security','shield'),('Other','dots')]
 RQ={'open':('Received','warn'),'progress':('In progress','info'),'fixed':('Fixed','ok')}
 def cat_icon(c):return next((i for n,i in CATS if n==c),'wrench')
-def t_repairs(tid):
+# ---- tenant portal: requests, alerts and other helpers ----
+def epoch(x):
+    """Seconds since 1970 from a ms number, an ISO date-time or a plain date."""
+    if isinstance(x,(int,float)):return x/1000 if x>1e11 else float(x)
+    s=str(x or '')
+    if not s:return 0.0
+    try:
+        if len(s)<=10:return datetime.datetime.combine(datetime.date.fromisoformat(s[:10]),datetime.time(8),TZ).timestamp()
+        d=datetime.datetime.fromisoformat(s.replace('Z','+00:00'))
+        return (d if d.tzinfo else d.replace(tzinfo=TZ)).timestamp()
+    except ValueError:return 0.0
+def dlt(x):
+    e=epoch(x);return dl(str(datetime.datetime.fromtimestamp(e,TZ).date())) if e else ''
+def ago(ts):
+    d=datetime.datetime.fromtimestamp(ts,TZ).date();n=(today()-d).days
+    return 'Today' if n<=0 else 'Yesterday' if n==1 else '%d days ago'%n if n<7 else dl(str(d))
+def pdate(x):
+    try:return datetime.date.fromisoformat(str(x or '')[:10])
+    except ValueError:return None
+WORDNUM={'one':1,'two':2,'three':3,'four':4,'six':6}
+def notice_days():
+    s=str(ST().get('notice') or 'one (1) month').lower();m=re.search(r'(\d+)',s)
+    n=int(m.group(1)) if m else next((v for k,v in WORDNUM.items() if k in s),1)
+    return n*(7 if 'week' in s else 1 if 'day' in s else 30)
+def rkind(r):return r.get('kind') or 'repair'
+def reqs(tid,kind=None):
+    R=[(k,r) for k,r in DB['requests'].items() if r.get('tenantId')==tid and (kind is None or rkind(r)==kind)]
+    return sorted(R,key=lambda x:epoch(x[1].get('created') or x[1].get('date')),reverse=True)
+def live_notice(tid):return next(((k,r) for k,r in reqs(tid,'notice') if r.get('status') in('sent','accepted','changed')),None)
+def promise(tid,m=None):
+    m=m or today().strftime('%Y-%m');d=str(today())
+    return next((r for _,r in reqs(tid,'moretime') if r.get('status')=='approved' and r.get('month')==m and str(r.get('payBy',''))>=d),None)
+def leak(uid,m):
+    u=used(reading(uid,m),'w')
+    if not u:return None
+    prev=[];x=m
+    for _ in range(6):
+        x=prevm(x);v=used(reading(uid,x),'w')
+        if v is not None:prev.append(v)
+        if len(prev)==3:break
+    avg=sum(prev)/len(prev) if prev else 0
+    return (u,avg) if avg>0 and u>=2*avg and u-avg>=3 else None
+def can_login(t):
+    mo=pdate(t.get('moveOut'));return mo is None or mo>=today()-datetime.timedelta(days=90)
+def pin_ok(tid,pin):
+    p=PINS.get(tid)
+    if isinstance(p,dict):return bool(pin) and hmac.compare_digest(hp(pin,p['s']),p['h'])
+    return isinstance(p,str) and bool(pin) and hmac.compare_digest(p,pin)
+KINDS={'repair':('wrench','Repair'),'notice':('door','Notice to move out'),'moretime':('calendar','More time to pay'),'question':('help','Question')}
+RS={'repair':{'open':('Received','warn'),'progress':('In progress','info'),'fixed':('Fixed','ok')},
+    'notice':{'sent':('Sent','warn'),'accepted':('Date agreed','ok'),'changed':('New date suggested','info'),'withdrawn':('Withdrawn','grey'),'done':('Moved out','ok')},
+    'moretime':{'sent':('Waiting for reply','warn'),'approved':('Approved','ok'),'declined':('Declined','bad')},
+    'question':{'sent':('Waiting for reply','warn'),'answered':('Answered','ok')}}
+UPD={'open':'Reported','progress':'In progress','fixed':'Fixed','charge':'Charge to you','waived':'Charge cancelled','ack':'You acknowledged the charge',
+     'question':'You questioned the charge','reply':'Landlord replied','sent':'Sent','accepted':'Move-out date agreed','changed':'New move-out date suggested',
+     'inspection':'Inspection booked','withdrawn':'Notice withdrawn','done':'Moved out','approved':'Approved','declined':'Declined','answered':'Answered','charged':'Added to your bill'}
+def rstatus(r):
+    k=rkind(r);st=r.get('status') or ('open' if k=='repair' else 'sent')
+    return RS.get(k,RS['repair']).get(st,(st.capitalize(),'grey'))
+def alerts(tid):
+    """Everything that happened on this tenant's account, newest first. act=True means they must answer."""
+    t=DB['tenants'][tid];uid=t.get('unitId');cur=today().strftime('%Y-%m');A=[]
+    def add(ts,icon,tone,title,sub='',href='',act=False):
+        if ts:A.append(dict(ts=ts,icon=icon,tone=tone,title=title,sub=sub,href=href,act=act))
+    for pid,p in DB['payments'].items():
+        if p.get('tenantId')==tid:add(epoch(p.get('created') or p.get('date')),'check','ok','Payment received · '+kes(num(p.get('amount'))),'Receipt '+rno(p),'/receipt/'+pid)
+    if not t.get('moveOut') and (t.get('moveIn') or '9')[:7]<=cur:
+        b=bill(tid,cur);add(max(epoch(cur+'-01'),epoch(reading(uid,cur).get('date'))),'bill','vio',ml(cur)+' bill is ready','Amount due '+kes(max(b['due'],0)),'/bill/'+cur)
+    for c in DB['charges'].values():
+        if c.get('tenantId')==tid and c.get('auto')=='p':add(epoch(c.get('date')),'clock','bad','Late fee added · '+kes(num(c.get('amount'))),'Rent was not paid in time','/bills')
+    for rid,r in reqs(tid):
+        k=rkind(r);icon=KINDS.get(k,KINDS['repair'])[0];d=r.get('damage') or {}
+        for u in r.get('updates',[])[1:]:
+            st=u.get('status')
+            if u.get('by')=='tenant' or st=='charge':continue
+            pre={'repair':'Repair: ','notice':'Your notice: ','moretime':'More time to pay: ','question':'Your question: '}.get(k,'')
+            add(epoch(u.get('at')),icon,'bad' if st=='declined' else 'info',pre+UPD.get(st,st or 'Update'),(u.get('note') or '')[:90],'/requests#r-'+rid)
+        if d.get('status')=='awaiting':add(epoch(d.get('at')) or time.time(),'alert','warn','Repair charge to acknowledge · '+kes(num(d.get('share'))),d.get('reason') or r.get('cat') or '','/requests#r-'+rid,True)
+        if k=='notice' and r.get('status')=='changed':add(epoch(r.get('changedAt')) or time.time(),'door','warn','New move-out date suggested: '+dl(r.get('proposedDate')),'Agree or ask for another date','/requests#r-'+rid,True)
+    for iid,i in DB['inspections'].items():
+        if i.get('tenantId')==tid and i.get('status')=='sent':
+            add(epoch(i.get('sentAt')) or time.time(),'clipboard','warn','Confirm your '+('move-in' if i.get('kind')=='in' else 'move-out')+' inspection report','Check each room and confirm','/inspection/'+iid,True)
+    lk=leak(uid,cur)
+    if lk:add(epoch(reading(uid,cur).get('date')) or time.time(),'drop','warn','Your water use is unusually high','%s units this month, about %s usually. Check for leaks.'%(money(lk[0]),money(lk[1])),'/bills')
+    A.sort(key=lambda a:-a['ts']);return A
+def alert_line(a,seen):
+    when='<span class="when">'+('<i class="dot" title="New"></i>' if a['ts']>seen else '')+E(ago(a['ts']))+'</span>'
+    return line(a['icon'],a['tone'],a['title'],a['sub'],when,a['href'] or None)
+def tiles(items):return '<div class="tiles">'+''.join('<a class="tile" href="%s">%s<span>%s</span></a>'%(E(h),ico(i,22),E(l)) for i,l,h in items)+'</div>'
+def hero_card(tid,t,b,cur,pay=True):
+    s=ST();due=b['due'];total=b['total'];paid=b['paid'];dd=due_date(t,cur);days=(datetime.date.fromisoformat(dd)-today()).days;pr=promise(tid,cur)
+    if due>0:
+        amt_label,amt='Amount due',due
+        if pr:when='Agreed: pay by '+dl(pr.get('payBy'));tone,st='info','More time agreed'
+        elif days>0:when='Due in %d day%s · %s'%(days,'' if days==1 else 's',dl(dd));tone,st=('warn','Partly paid') if paid>0 else ('info','Not paid yet')
+        elif days==0:when='Due today';tone,st=('warn','Partly paid') if paid>0 else ('warn','Due today')
+        else:when='%d day%s late · was due %s'%(-days,'' if days==-1 else 's',dl(dd));tone,st='bad','Overdue'
+    else:
+        amt_label,amt=('All paid up',0) if round(due)==0 else ('In credit',-due);when='Nothing to pay right now' if round(due)==0 else 'You have paid ahead';tone,st='ok','Paid'
+    if t.get('moveOut'):when='You moved out on '+dl(t.get('moveOut'))
+    pct=100 if total<=0 or due<=0 else max(0,min(100,round(paid/total*100)))
+    h='<div class="row"><span class="sub" style="font-weight:700">'+amt_label+'</span><span class="pill '+tone+'">'+st+'</span></div>'
+    h+='<div class="big">KES <span data-count="%d">%s</span></div>'%(round(amt),money(amt))
+    h+='<div class="sub" style="display:flex;align-items:center;gap:6px;margin-top:4px">'+ico('clock',15)+E(when)+'</div>'
+    if total>0:h+='<div class="bar %s"><i data-w="%d"></i></div><div class="sub">Paid %s of %s this month</div>'%(tone,pct,kes(paid),kes(total))
+    pen=num(s.get('penaltyAmt'))
+    if due>0 and pen>0 and not pr:
+        lastday=datetime.date.fromisoformat(dd)+datetime.timedelta(days=grace())
+        if today()<=lastday:h+='<div class="late warn">Pay by '+dl(str(lastday))+' to avoid a '+kes(pen)+' late fee.</div>'
+    if pay and due>0:h+='<a class="btn full" href="/pay" style="margin-top:14px">'+ico('wallet',18)+'Pay now</a>'
+    return card('',h)
+A2HS=('<section class="card" id="a2hs" hidden><div class="h">'+ico('home')+'Keep this on your phone</div>'
+      '<div class="sub" style="margin-bottom:10px">Add this page to your Home screen and it opens like an app — no typing next time.</div>'
+      '<div class="flow" style="margin:0 0 12px"><span>Chrome ⋮ menu</span><i>›</i><span>Add to Home screen</span><i>›</i><span>Add</span></div>'
+      '<button class="btn ghost full" type="button" onclick="try{localStorage.setItem(\'a2hs\',\'1\')}catch(e){}this.closest(\'section\').hidden=true">Done</button></section>'
+      '<script>(()=>{let d=false;try{d=localStorage.getItem("a2hs")==="1"}catch(e){}if(!d&&!matchMedia("(display-mode: standalone)").matches)document.getElementById("a2hs").hidden=false})()</script>')
+def t_home(tid):
+    t=DB['tenants'][tid];s=ST();cur=today().strftime('%Y-%m');L=ledger(tid);b=bill(tid,cur,L)
+    first=(t.get('name') or '').split()[0] if t.get('name') else ''
+    body=hero_card(tid,t,b,cur)
+    A=alerts(tid);seen=SEEN.get(tid,0);acts=[a for a in A if a['act']]
+    if acts:body+=card(ico('alert')+'Needs your answer',''.join(line(a['icon'],a['tone'],a['title'],a['sub'],'',a['href']) for a in acts),'act')
+    for n in active_notices()[:2]:
+        body+=card(ico('megaphone')+E(n.get('title')),'<div>'+E(n.get('body')).replace('\n','<br>')+'</div><div class="sub" style="margin-top:8px">'+dl(n.get('date'))+'</div>','notice')
+    news=[a for a in A if not a['act']][:6]
+    if news:body+=card(ico('bell')+'New for you',''.join(alert_line(a,seen) for a in news))
+    ph=p9(s.get('phone'));nt=live_notice(tid)
+    body+=card(ico('dots')+'Shortcuts',tiles([('wrench','Report a problem','/req/repair'),('door','Your notice','/requests#r-'+nt[0]) if nt else ('door','Give notice','/req/notice'),
+        ('file','Statement','/statement'),('phone','Call landlord','tel:+254'+ph) if len(ph)==9 else ('help','Ask a question','/req/question')]))
+    body+=A2HS
+    SEEN[tid]=time.time();save('seen.json',SEEN)
+    return tpage(tid,'home',E(greet()+(', '+first if first else '')),body)
+def t_pay(tid):
+    t=DB['tenants'][tid];cur=today().strftime('%Y-%m');L=ledger(tid);b=bill(tid,cur,L)
+    body=hero_card(tid,t,b,cur,pay=False)+pay_card(t,b['due'])
+    P=sorted([(pid,p) for pid,p in DB['payments'].items() if p.get('tenantId')==tid],key=lambda x:(x[1].get('date',''),x[1].get('created',0)),reverse=True)
+    tot=sum(num(p.get('amount')) for _,p in P)
+    rows=''.join(line('check','ok',rno(p)+' · '+kes(num(p.get('amount'))),dl(p.get('date'))+' · '+(p.get('method') or '')+((' · '+p['ref']) if p.get('ref') else ''),'','/receipt/'+pid) for pid,p in P)
+    body+=('<section class="card" id="receipts"><div class="h">'+ico('receipt')+'Your receipts<span class="more" style="color:var(--mute)">'+kes(tot)+' paid</span></div>'
+           +(rows or '<div class="empty">No payments recorded yet.</div>')+'</section>')
+    return tpage(tid,'pay','Pay rent',body)
+def month_opts(t,sel):
+    mi=(t.get('moveIn') or str(today()))[:7];m=today().strftime('%Y-%m');out=[]
+    while m>=mi and len(out)<120:out.append('<option value="%s"%s>%s</option>'%(m,' selected' if m==sel else '',ml(m)));m=prevm(m)
+    return ''.join(out)
+def statement_form(t):
+    cur=today().strftime('%Y-%m');mi=(t.get('moveIn') or cur)[:7];frm=max(mi,prevm(prevm(cur)))
+    return card(ico('file')+'Statement','<div class="sub" style="margin-bottom:4px">Every charge and payment for the months you choose. Print it or save it as a PDF.</div>'
+        '<form action="/statement" method="get"><div class="two"><div><label class="f" for="s_from">From</label><select id="s_from" name="from">'+month_opts(t,frm)+'</select></div>'
+        '<div><label class="f" for="s_to">To</label><select id="s_to" name="to">'+month_opts(t,cur)+'</select></div></div>'
+        '<button class="btn ghost full" style="margin-top:12px">'+ico('print',18)+'Open statement</button></form>')
+def dshort(d):
+    x=pdate(d);return x.strftime('%d %b') if x else ''
+def statement_html(tid,frm,to):
+    t=DB['tenants'][tid];L=ledger(tid)
+    rows=[r for r in L if frm<=r['date'][:7]<=to];bal=sum(r['dr']-r['cr'] for r in L if r['date'][:7]<frm);opening=bal;tdr=tcr=0
+    x='<div class="slip wide">'+slip_head('ACCOUNT STATEMENT','Period',ml(frm)+('' if frm==to else ' – '+ml(to)),'Printed',dl(str(today())))
+    x+='<div class="b">Tenant: '+E(t.get('name'))+'</div><div>Unit: '+E(unit_label(t))+'</div><hr>'
+    x+='<table class="st"><thead><tr><th>Date</th><th>Details</th><th class="n">Charged</th><th class="n">Paid</th><th class="n">Balance</th></tr></thead><tbody>'
+    x+='<tr><td>'+dshort(frm+'-01')+'</td><td>Balance brought forward</td><td></td><td></td><td class="n">'+m2(opening)+'</td></tr>'
+    for r in rows:
+        bal+=r['dr']-r['cr'];tdr+=r['dr'];tcr+=r['cr']
+        if r['cr']:
+            p=DB['payments'].get(r.get('id'),{});d=' · '.join(x_ for x_ in['Payment',rno(p) if p.get('rno') else '',p.get('method') or '',p.get('ref') or ''] if x_)
+        else:
+            n,dt,_,_=describe(r);d=n+(' — '+dt if dt else '')
+        x+='<tr><td>'+dshort(r['date'])+'</td><td>'+E(d)+'</td><td class="n">'+(m2(r['dr']) if r['dr'] else '')+'</td><td class="n">'+(m2(r['cr']) if r['cr'] else '')+'</td><td class="n">'+m2(bal)+'</td></tr>'
+    x+='</tbody></table><hr><div class="lr"><span>Total charged</span><span>'+m2(tdr)+'</span></div><div class="lr"><span>Total paid</span><span>'+m2(tcr)+'</span></div><hr class="d">'
+    x+='<div class="lr b xl"><span>'+('BALANCE DUE' if bal>0.005 else 'CREDIT' if bal<-0.005 else 'BALANCE')+'</span><span>KES '+m2(abs(bal))+'</span></div>'
+    return x+'<hr><div class="c sm">'+E(ST().get('receiptFooter') or 'Thank you.')+'</div></div>'
+def period(t,q):
+    cur=today().strftime('%Y-%m');mi=(t.get('moveIn') or cur)[:7]
+    g=lambda k,d:(q.get(k) or [d])[0] if re.fullmatch(r'\d{4}-\d{2}',(q.get(k) or [''])[0]) else d
+    frm,to=g('from',max(mi,prevm(prevm(cur)))),g('to',cur)
+    frm,to=max(mi,min(frm,cur)),max(mi,min(to,cur))
+    return (to,frm) if frm>to else (frm,to)
+def t_statement(tid,q):
+    frm,to=period(DB['tenants'][tid],q)
+    btns='<div class="btns noprint" style="max-width:640px;margin:0 auto 12px"><button class="btn" type="button" onclick="print()">'+ico('print',18)+'Print / save PDF</button><a class="btn ghost" href="/bills">Back</a></div>'
+    return tpage(tid,'bills','Statement','<div style="padding-top:20px">'+statement_html(tid,frm,to)+'</div>'+btns,back='/bills')
+def admin_statement(tid,q):
+    frm,to=period(DB['tenants'][tid],q)
+    return (HEAD('Statement')+'<body class="plain" style="padding:16px 12px">'+statement_html(tid,frm,to)
+            +'<div class="btns noprint" style="max-width:640px;margin:0 auto 12px"><button class="btn" type="button" onclick="print()">'+ico('print',18)+'Print / save PDF</button><a class="btn ghost" href="/admin">Back to app</a></div>'+TJS+'</body></html>')
+def damage_block(rid,r,d):
+    st=d.get('status');lab,cls={'awaiting':('Needs your answer','warn'),'acknowledged':('Acknowledged','ok'),'questioned':('Questioned','bad'),'waived':('Cancelled','grey'),'charged':('Charged','ok')}.get(st,(st or '','grey'))
+    via={'bill':'Added to your bill after you acknowledge it' if st=='awaiting' else 'Added to your bill','deposit':'Taken from your deposit when you move out'}.get(d.get('via'),'')
+    h='<div class="dmg"><div class="row"><b>Your share: '+kes(num(d.get('share')))+'</b><span class="pill '+cls+'">'+E(lab)+'</span></div>'
+    if d.get('reason'):h+='<div style="margin-top:6px">'+E(d['reason'])+'</div>'
+    if num(d.get('total'))>num(d.get('share')):h+='<div class="sub">Total repair cost '+kes(num(d['total']))+'</div>'
+    if st!='waived':h+='<div class="sub" style="margin-top:4px">'+E(via)+'</div>'
+    if st=='questioned' and d.get('question'):h+='<div class="sub" style="margin-top:6px">You said: '+E(d['question'])+'</div>'
+    if d.get('reply'):h+='<div class="reply"><b>Landlord:</b> '+E(d['reply'])+'</div>'
+    if st=='awaiting':
+        h+=('<form data-post="/t/act" style="margin-top:10px"><input type="hidden" name="what" value="damage"><input type="hidden" name="id" value="'+E(rid)+'">'
+            '<label class="f" for="q_'+E(rid)+'">If you disagree, say why</label><textarea id="q_'+E(rid)+'" name="text" rows="2" maxlength="1000" placeholder="Only needed if you question it"></textarea>'
+            '<button class="btn full" style="margin-top:10px" name="action" value="ack">'+ico('check',18)+'I acknowledge</button><button class="btn ghost full" style="margin-top:8px" name="action" value="question">Question it</button></form>')
+    return h+'</div>'
+def req_card(rid,r):
+    k=rkind(r);icon,kname=KINDS.get(k,KINDS['repair']);lab,cls=rstatus(r)
+    title=(r.get('cat') or 'Repair') if k=='repair' else kname;sub=('Reported by your landlord · ' if r.get('source')=='landlord' else '')+dl(r.get('date'))
+    h=('<div class="row"><span style="display:flex;align-items:center;gap:10px"><span class="ic '+cls+'">'+ico(cat_icon(r.get('cat')) if k=='repair' else icon,20)+'</span>'
+       '<span><b>'+E(title)+'</b><br><span class="sub">'+E(sub)+'</span></span></span><span class="pill '+cls+'">'+E(lab)+'</span></div>')
+    kv=[]
+    if k=='notice':
+        kv=[('Moving out on',dl(r.get('moveDate')))]
+        if r.get('status')=='changed':kv.append(('Landlord suggests',dl(r.get('proposedDate'))))
+        if r.get('inspection'):kv.append(('Inspection',dl(r.get('inspection'))+(' at '+r['inspectionTime'] if r.get('inspectionTime') else '')))
+        if r.get('refundPhone'):kv.append(('Deposit refund to',tel_show(r.get('refundPhone'))))
+    if k=='moretime':kv=[('Pay by',dl(r.get('payBy'))),('Amount',kes(num(r.get('amount'))))]
+    if kv:h+='<div class="kv" style="margin-top:10px">'+''.join('<span>'+E(a)+'</span><span>'+E(b)+'</span>' for a,b in kv)+'</div>'
+    if k=='question' and r.get('about'):h+='<div class="sub" style="margin-top:8px">About: '+E(r['about'])+'</div>'
+    if r.get('text'):h+='<div style="margin-top:8px">'+E(r['text']).replace('\n','<br>')+'</div>'
+    if r.get('reply'):h+='<div class="reply"><b>Landlord:</b> '+E(r['reply'])+'</div>'
+    ph=[x for x in [r.get('photo')]+list(r.get('photos') or []) if x]
+    if ph:h+='<div class="photos">'+''.join('<a href="/t/file/'+E(p)+'"><img src="/t/file/'+E(p)+'" alt="Photo"></a>' for p in ph)+'</div>'
+    d=r.get('damage') or {}
+    if d.get('payer') in('tenant','split') and d.get('status'):h+=damage_block(rid,r,d)
+    if k=='notice' and r.get('status')=='changed':
+        h+=('<form data-post="/t/act" style="margin-top:10px"><input type="hidden" name="what" value="notice"><input type="hidden" name="id" value="'+E(rid)+'">'
+            '<button class="btn full" name="action" value="agree">'+ico('check',18)+'Agree to '+dl(r.get('proposedDate'))+'</button></form>')
+    if k=='notice' and r.get('status') in('sent','accepted','changed'):
+        h+=('<form data-post="/t/act" data-confirm="Withdraw your notice? You will stay in the house." style="margin-top:8px"><input type="hidden" name="what" value="notice"><input type="hidden" name="id" value="'+E(rid)+'">'
+            '<button class="btn out full" name="action" value="withdraw">Withdraw notice</button></form>')
+    tl=''.join('<div><b>'+E(UPD.get(u.get('status'),u.get('status') or ''))+'</b> · '+dlt(u.get('at'))+(' — '+E(u.get('note')) if u.get('note') else '')+'</div>' for u in r.get('updates',[]))
+    return '<div class="li rq" id="r-'+E(rid)+'">'+h+('<div class="tl">'+tl+'</div>' if tl else '')+'</div>'
+def req_msg(t,r):
+    k=rkind(r);who='Hello, this is '+(t.get('name') or '')+(' from House '+unit_label(t) if unit_label(t) else '')+'. '
+    if k=='notice':return who+'I have given notice in the rent app to move out on '+dl(r.get('moveDate'))+'.'
+    if k=='moretime':return who+'I have asked in the rent app for more time to pay: '+kes(num(r.get('amount')))+' by '+dl(r.get('payBy'))+'.'
+    if k=='question':return who+'I have sent a question in the rent app: '+(r.get('text') or '')
+    return who+'I have reported a repair in the rent app: '+(r.get('cat') or '')+(' — '+r['text'] if r.get('text') else '')
+def t_requests(tid,sent=''):
+    t=DB['tenants'][tid];s=ST();body='';r=DB['requests'].get(sent)
+    if r and r.get('tenantId')==tid:
+        ph=p9(s.get('phone'))
+        wa=('<a class="btn wa full" style="margin-top:10px" href="https://wa.me/254'+ph+'?text='+quote(req_msg(t,r))+'">'+ico('chat',18)+'Also tell them on WhatsApp</a>') if len(ph)==9 else ''
+        body+=card(ico('check')+'Sent to your landlord','<div class="sub">They see it in their app and reply here.</div>'+wa,'okc')
+    R=reqs(tid);waits=[(k,x) for k,x in R if (x.get('damage') or {}).get('status')=='awaiting' or (rkind(x)=='notice' and x.get('status')=='changed')]
+    ins=[(k,i) for k,i in DB['inspections'].items() if i.get('tenantId')==tid and i.get('status')=='sent']
+    if waits or ins:
+        body+=card(ico('alert')+'Needs your answer',''.join(req_card(k,x) for k,x in waits)+''.join(line('clipboard','warn','Confirm your '+('move-in' if i.get('kind')=='in' else 'move-out')+' inspection report','Check each room and confirm','','/inspection/'+k) for k,i in ins),'act')
+    nt=live_notice(tid)
+    body+=card(ico('chat')+'What do you need?',tiles([('wrench','Report a repair','/req/repair'),('door','Your notice to move out','#r-'+nt[0]) if nt else ('door','Give notice to move out','/req/notice'),
+        ('calendar','Ask for more time to pay','/req/moretime'),('help','Ask a question','/req/question')]))
+    wk={k for k,_ in waits};rest=[(k,x) for k,x in R if k not in wk]
+    body+=card(ico('clock')+'Your requests',''.join(req_card(k,x) for k,x in rest) or '<div class="empty">Nothing sent yet.</div>')
+    return tpage(tid,'requests','Requests',body)
+REPAIR_JS="""<script>(()=>{const f=document.getElementById('rq');if(!f)return;const inp=document.getElementById('rq_photo'),prev=document.getElementById('rq_prev');let photo='';
+const shrink=file=>new Promise((res,rej)=>{const u=URL.createObjectURL(file),img=new Image();img.onload=()=>{const k=Math.min(1,1280/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.8))};img.onerror=rej;img.src=u});
+inp.addEventListener('change',async()=>{const file=inp.files[0];if(!file)return;prev.textContent='Preparing photo…';try{photo=await shrink(file);prev.innerHTML='<img src="'+photo+'" alt=""> Photo added — tap to change'}catch(e){photo='';prev.textContent='Could not read that photo — try another'}});
+f.addEventListener('submit',async e=>{e.preventDefault();const b=f.querySelector('button[type=submit]'),c=f.querySelector('input[name=cat]:checked'),text=document.getElementById('rq_text').value.trim();if(!text&&!photo){toast('Describe the problem or add a photo');return}b.disabled=true;b.textContent='Sending…';try{const r=await fetch('/t/request',{method:'POST',headers:{'Content-Type':'application/json','X-T':'1'},body:JSON.stringify({cat:c?c.value:'Other',text,photo})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Could not send — try again');location.href='/requests?sent='+encodeURIComponent(j.id||'')}catch(err){toast(err.message);b.disabled=false;b.textContent='Send to landlord'}});})();</script>"""
+def t_req_repair(tid):
     s=ST();ph=p9(s.get('phone'))
     cats=''.join('<input type="radio" name="cat" id="c%d" value="%s"%s><label for="c%d">%s%s</label>'%(i,E(n),' checked' if i==0 else '',i,ico(ic,22),E(n)) for i,(n,ic) in enumerate(CATS))
     form=('<form id="rq" novalidate><div class="cats" role="radiogroup" aria-label="What is the problem about?">'+cats+'</div>'
@@ -491,32 +712,97 @@ def t_repairs(tid):
           '<label class="photo" for="rq_photo"><span id="rq_prev" style="display:flex;align-items:center;gap:10px">'+ico('camera')+'Add a photo (optional)</span></label><input id="rq_photo" type="file" accept="image/*" style="display:none">'
           '<button class="btn full" type="submit">Send to landlord</button></form>')
     if len(ph)==9:form+='<div class="sub" style="margin-top:10px">Emergency (fire, flooding, break-in)? <a href="tel:+254'+ph+'">Call the landlord</a> right away.</div>'
-    mine=sorted([(rid,r) for rid,r in DB['requests'].items() if r.get('tenantId')==tid],key=lambda x:x[1].get('created',''),reverse=True)
-    lst=''
-    for rid,r in mine:
-        lab,cls=RQ.get(r.get('status','open'),RQ['open'])
-        tl=''.join('<div><b>'+E(RQ.get(u.get('status'),(u.get('status'),''))[0])+'</b> · '+dl(u.get('at'))+(' — '+E(u.get('note')) if u.get('note') and u.get('note')!='Reported' else '')+'</div>' for u in r.get('updates',[]))
-        lst+=('<div class="li" style="align-items:flex-start;display:block"><div class="row"><span style="display:flex;align-items:center;gap:10px"><span class="ic '+cls+'">'+ico(cat_icon(r.get('cat')),20)+'</span><span><b>'+E(r.get('cat'))+'</b><br><span class="sub">'+dl(r.get('date'))+'</span></span></span><span class="pill '+cls+'">'+lab+'</span></div>'
-              +('<div style="margin-top:8px">'+E(r.get('text')).replace('\n','<br>')+'</div>' if r.get('text') else '')
-              +('<img class="thumb" src="/t/file/'+E(r['photo'])+'" alt="Your photo">' if r.get('photo') else '')+'<div class="tl">'+tl+'</div></div>')
-    body=card(ico('wrench')+'Report a problem',form)+card(ico('clock')+'Your requests',lst or '<div class="empty">Nothing reported yet.</div>')
-    js="""<script>(()=>{const f=document.getElementById('rq');if(!f)return;const inp=document.getElementById('rq_photo'),prev=document.getElementById('rq_prev');let photo='';
-const shrink=file=>new Promise((res,rej)=>{const u=URL.createObjectURL(file),img=new Image();img.onload=()=>{const k=Math.min(1,1280/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.8))};img.onerror=rej;img.src=u});
-inp.addEventListener('change',async()=>{const file=inp.files[0];if(!file)return;prev.textContent='Preparing photo…';try{photo=await shrink(file);prev.innerHTML='<img src="'+photo+'" alt=""> Photo added — tap to change'}catch(e){photo='';prev.textContent='Could not read that photo — try another'}});
-f.addEventListener('submit',async e=>{e.preventDefault();const b=f.querySelector('button[type=submit]'),c=f.querySelector('input[name=cat]:checked'),text=document.getElementById('rq_text').value.trim();if(!text&&!photo){toast('Describe the problem or add a photo');return}b.disabled=true;b.textContent='Sending…';try{const r=await fetch('/t/request',{method:'POST',headers:{'Content-Type':'application/json','X-T':'1'},body:JSON.stringify({cat:c?c.value:'Other',text,photo})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Could not send — try again');location.href='/repairs?sent=1'}catch(err){toast(err.message);b.disabled=false;b.textContent='Send to landlord'}});})();</script>"""
-    return tpage(tid,'repairs','Repairs',body).replace('</body>',js+'</body>')
+    return tpage(tid,'requests','Report a repair',card(ico('wrench')+'What is the problem?',form),back='/requests').replace('</body>',REPAIR_JS+'</body>')
+def t_req_notice(tid):
+    t=DB['tenants'][tid];s=ST();nt=live_notice(tid)
+    if nt:return tpage(tid,'requests','Notice to move out',card('',req_card(*nt)),back='/requests')
+    first=today()+datetime.timedelta(days=notice_days());dep=num(t.get('deposit'))
+    info=('<div class="kv"><span>Notice period</span><span>'+E(s.get('notice') or 'One (1) month')+'</span><span>Earliest date</span><span>'+dl(str(first))+'</span>'
+          '<span>Last month</span><span>Rent is charged in full</span><span>Deposit held</span><span>'+(kes(dep) if dep else 'None recorded')+'</span></div>'
+          '<div class="sub" style="margin-top:10px">Your deposit is refunded after the move-out inspection, less any unpaid rent, bills or damage.</div>')
+    reasons=['Moving to another area','Need a bigger or smaller house','Cost of rent','Bought or built a house','Problems with the house','Other']
+    form=('<form data-post="/t/req"><input type="hidden" name="kind" value="notice">'
+          '<label class="f" for="n_date">Moving out on</label><input id="n_date" name="moveDate" type="date" min="'+str(first)+'" value="'+str(first)+'" required>'
+          '<label class="f" for="n_reason">Main reason</label><select id="n_reason" name="reason">'+''.join('<option>'+E(x)+'</option>' for x in reasons)+'</select>'
+          '<label class="f" for="n_tel">M-Pesa number for your deposit refund</label><input id="n_tel" name="refundPhone" type="tel" value="'+E(tel_show(msisdn(t.get('phone'))) or t.get('phone') or '')+'">'
+          '<label class="f" for="n_note">Anything else (optional)</label><textarea id="n_note" name="text" rows="2" maxlength="500"></textarea>'
+          '<button class="btn full" style="margin-top:14px">'+ico('send',18)+'Send notice</button></form>')
+    return tpage(tid,'requests','Give notice',card(ico('door')+'Before you give notice',info)+card(ico('calendar')+'Your notice',form),back='/requests')
+def t_req_moretime(tid):
+    t=DB['tenants'][tid];cur=today().strftime('%Y-%m');b=bill(tid,cur);due=b['due']
+    ex=next(((k,r) for k,r in reqs(tid,'moretime') if r.get('month')==cur and r.get('status') in('sent','approved')),None)
+    if ex:return tpage(tid,'requests','More time to pay',card('',req_card(*ex)),back='/requests')
+    if due<=0:return tpage(tid,'requests','More time to pay',card('','<div class="empty">You have nothing to pay right now.</div>'),back='/requests')
+    lo=today()+datetime.timedelta(days=1);hi=today()+datetime.timedelta(days=30)
+    info=('<div class="kv"><span>Amount due</span><span>'+kes(due)+'</span><span>Due date</span><span>'+dl(due_date(t,cur))+'</span></div>'
+          '<div class="sub" style="margin-top:10px">If your landlord agrees, no late fee is added before the date you choose.</div>')
+    form=('<form data-post="/t/req"><input type="hidden" name="kind" value="moretime">'
+          '<div class="two"><div><label class="f" for="m_date">I will pay by</label><input id="m_date" name="payBy" type="date" min="'+str(lo)+'" max="'+str(hi)+'" value="'+str(min(hi,lo+datetime.timedelta(days=6)))+'"></div>'
+          '<div><label class="f" for="m_amt">Amount (KES)</label><input id="m_amt" name="amount" type="text" inputmode="numeric" value="'+str(int(-(-due//1)))+'"></div></div>'
+          '<label class="f" for="m_note">Why do you need more time?</label><textarea id="m_note" name="text" rows="2" maxlength="500" placeholder="e.g. My salary comes on the 10th"></textarea>'
+          '<button class="btn full" style="margin-top:14px">'+ico('send',18)+'Ask landlord</button></form>')
+    return tpage(tid,'requests','More time to pay',card(ico('wallet')+'This month',info)+card(ico('calendar')+'Your request',form),back='/requests')
+def t_req_question(tid,about=''):
+    cur=today().strftime('%Y-%m');b=bill(tid,cur);about=about.strip()[:120]
+    opts=[describe(r)[0]+' — '+ml(cur) for r in b['items']]+[ml(cur)+' bill',ml(prevm(cur))+' bill','A payment or receipt','Something else']
+    if about and about not in opts:opts=[about]+opts
+    form=('<form data-post="/t/req"><input type="hidden" name="kind" value="question"><label class="f" for="qa">About</label><select id="qa" name="about">'
+          +''.join('<option%s>%s</option>'%(' selected' if o==about else '',E(o)) for o in opts)+'</select>'
+          '<label class="f" for="qt">Your question</label><textarea id="qt" name="text" rows="4" maxlength="1000" placeholder="e.g. My water units look too high this month"></textarea>'
+          '<button class="btn full" style="margin-top:14px">'+ico('send',18)+'Send question</button></form>')
+    return tpage(tid,'requests','Ask a question',card(ico('help')+'Ask your landlord',form),back='/requests')
+COND={'good':('Good','ok'),'fair':('Fair','warn'),'damaged':('Damaged','bad')}
+def t_inspection(tid,iid):
+    i=DB['inspections'][iid];kind='Move-in' if i.get('kind')=='in' else 'Move-out';rows=''
+    for it in i.get('items',[]):
+        lab,cls=COND.get(it.get('cond'),('Not checked','grey'))
+        rows+=('<div class="li" style="display:block"><div class="row"><b>'+E(it.get('room'))+'</b><span class="pill '+cls+'">'+lab+'</span></div>'
+               +('<div class="sub" style="margin-top:4px">'+E(it.get('note'))+'</div>' if it.get('note') else '')
+               +('<div class="sub">Charge: '+kes(num(it['charge']))+'</div>' if num(it.get('charge')) and it.get('cond')=='damaged' else '')
+               +('<div class="photos">'+''.join('<a href="/t/file/'+E(p)+'"><img src="/t/file/'+E(p)+'" alt="Photo of '+E(it.get('room'))+'"></a>' for p in it.get('photos',[]))+'</div>' if it.get('photos') else '')+'</div>')
+    head=('<div class="kv"><span>Date</span><span>'+dl(i.get('date'))+'</span><span>House</span><span>'+E(unit_label(DB['tenants'][tid]))+'</span></div>'
+          +('<div style="margin-top:8px">'+E(i.get('notes')).replace('\n','<br>')+'</div>' if i.get('notes') else ''))
+    if i.get('status')=='sent':
+        foot=card(ico('check')+'Is this right?','<form data-post="/t/act"><input type="hidden" name="what" value="inspection"><input type="hidden" name="id" value="'+E(iid)+'"><input type="hidden" name="action" value="ack">'
+            '<label class="f" for="ia">Comment (optional)</label><textarea id="ia" name="text" rows="2" maxlength="1000" placeholder="e.g. The bathroom tap was already loose"></textarea>'
+            '<button class="btn full" style="margin-top:12px">'+ico('check',18)+'I confirm this report</button></form>')
+    else:foot=card('','<div class="sub">You confirmed this report on '+dlt(i.get('ackAt'))+'.'+(' Your comment: '+E(i.get('ackText')) if i.get('ackText') else '')+'</div>')
+    return tpage(tid,'me',kind+' inspection',card(ico('clipboard')+'Report',head)+card(ico('home')+'Room by room',rows or '<div class="empty">No items.</div>')+foot,back='/me')
 def t_me(tid):
     t=DB['tenants'][tid];s=ST();unit=unit_label(t);cur=today().strftime('%Y-%m')
-    prof='<div class="row" style="justify-content:flex-start;gap:14px"><span class="ic ok" style="width:56px;height:56px;border-radius:50%;font-weight:800;font-size:20px">'+E(initials(t.get('name')))+'</span><div><div style="font-weight:800;font-size:18px">'+E(t.get('name'))+'</div><div class="sub">'+E(t.get('phone'))+(' · House '+E(unit) if unit else '')+'</div></div></div>'
+    prof=('<div class="row" style="justify-content:flex-start;gap:14px"><span class="ic ok" style="width:56px;height:56px;border-radius:50%;font-weight:800;font-size:20px">'+E(initials(t.get('name')))+'</span>'
+          '<div><div style="font-weight:800;font-size:18px">'+E(t.get('name'))+'</div><div class="sub">'+E(tel_show(msisdn(t.get('phone'))) or t.get('phone'))+(' · House '+E(unit) if unit else '')+'</div></div></div>')
     dd=due_day(t);pen=num(s.get('penaltyAmt'))
-    kv=[('Moved in',dl(t.get('moveIn'))),('Rent',kes(rent_for(t,cur))+' a month'),('Rent due','On the '+ordinal(dd)+' of every month'),('Deposit held',kes(num(t.get('deposit'))) if num(t.get('deposit')) else 'None recorded'),('Notice to leave',s.get('notice') or 'One (1) month, in writing')]
+    kv=[('Moved in',dl(t.get('moveIn'))),('Rent',kes(rent_for(t,cur))+' a month'),('Rent due','On the '+ordinal(dd)+' of every month'),('Notice to leave',s.get('notice') or 'One (1) month, in writing')]
     if pen:kv.append(('Late fee',kes(pen)+' if unpaid %d days after the due date'%grace()))
     ten='<div class="kv">'+''.join('<span>'+E(k)+'</span><span>'+E(v)+'</span>' for k,v in kv)+'</div>'
+    dep=num(t.get('deposit'));held=[r for _,r in reqs(tid) if (r.get('damage') or {}).get('via')=='deposit' and r['damage'].get('status') in('acknowledged','charged') and not r['damage'].get('applied')]
+    dh='<div class="big" style="font-size:26px">'+kes(dep)+'</div><div class="sub">Refunded when you move out, less any unpaid rent, bills or damage.</div>'
+    if held:dh+='<div class="sub" style="margin-top:8px;font-weight:700">To be taken from it:</div>'+''.join(line('alert','warn',r['damage'].get('reason') or r.get('cat') or 'Repair','',kes(num(r['damage'].get('share')))) for r in held)
+    mo=t.get('moveOutInfo')
+    if mo:
+        dh+=('<div class="kv" style="margin-top:12px"><span>Owed at move-out</span><span>'+kes(num(mo.get('owed')))+'</span><span>Deductions</span><span>'+kes(num(mo.get('dt')))+'</span>'
+             +('<span>Refund due</span><span>'+kes(num(mo.get('refund')))+'</span>' if num(mo.get('still'))<=0 else '<span>Still to pay</span><span>'+kes(num(mo.get('still')))+'</span>')+'</div>')
+        rs=mo.get('refundSent')
+        if rs:dh+='<div class="late ok" style="margin-top:10px">Refund sent on '+dl(rs.get('date'))+(' · '+E(rs.get('ref')) if rs.get('ref') else '')+'</div>'
+    I=sorted([(k,i) for k,i in DB['inspections'].items() if i.get('tenantId')==tid and i.get('status') in('sent','acknowledged')],key=lambda x:x[1].get('date',''),reverse=True)
+    ins=''.join(line('clipboard','warn' if i.get('status')=='sent' else 'ok',('Move-in' if i.get('kind')=='in' else 'Move-out')+' inspection',dl(i.get('date'))+(' · needs your answer' if i.get('status')=='sent' else ' · confirmed'),'','/inspection/'+k) for k,i in I)
     docs=''.join(line('file','vio',d.get('label') or 'Document',(d.get('name') or '')+(' · '+dl(d.get('added')) if d.get('added') else ''),'','/t/file/'+E(d['asset'])) for d in t.get('docs',[]) if d.get('asset'))
+    wa=t.get('whatsapp') or t.get('phone') or ''
+    msgs=card(ico('chat')+'Messages','<div class="sub" style="margin-bottom:4px">Alerts show on your Home page. Your landlord also sends updates to this WhatsApp number.</div>'
+        '<form data-post="/t/whatsapp"><label class="f" for="wa_no">WhatsApp number</label><input id="wa_no" name="number" type="tel" value="'+E(tel_show(msisdn(wa)) or wa)+'">'
+        '<button class="btn ghost full" style="margin-top:10px">Save number</button></form>')
+    pin=card(ico('lock')+'Change your PIN','<form data-post="/t/pin" autocomplete="off"><label class="f" for="p0">Current PIN</label><input id="p0" name="current" type="password" inputmode="numeric" autocomplete="current-password">'
+        '<div class="two"><div><label class="f" for="p1">New PIN</label><input id="p1" name="new" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></div>'
+        '<div><label class="f" for="p2">New PIN again</label><input id="p2" name="confirm" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></div></div>'
+        '<div class="sub" style="margin-top:6px">4 to 6 digits. Your landlord will not see it.</div><button class="btn ghost full" style="margin-top:10px">Change PIN</button></form>')
     ph=p9(s.get('phone'));ll=s.get('landlord') or s.get('collector') or s.get('name') or 'Landlord'
     cont='<div style="font-weight:800">'+E(ll)+'</div>'+('<div class="sub" style="margin-bottom:10px">'+E(s.get('phone'))+'</div><div class="btns"><a class="btn ghost" href="tel:+254'+ph+'">'+ico('phone',18)+'Call</a><a class="btn wa" href="https://wa.me/254'+ph+'?text='+quote('Hello, this is '+(t.get('name') or '')+' from House '+unit+'.')+'">'+ico('chat',18)+'WhatsApp</a></div>' if len(ph)==9 else '')
-    body=card('',prof)+card(ico('home')+'Your tenancy',ten)+card(ico('file')+'Your documents',docs or '<div class="empty">No documents yet. Ask your landlord for a copy of your agreement.</div>')+card(ico('phone')+'Your landlord',cont)
-    body+='<a class="btn out full" href="/logout" style="margin:4px 0 16px">'+ico('logout',18)+'Log out</a><div class="sub" style="text-align:center;margin-bottom:8px">Keep your PIN private. Ask your landlord for a new one if someone else knows it.</div>'
+    body=(card('',prof)+card(ico('home')+'Your tenancy',ten)+card(ico('wallet')+'Your deposit',dh)
+          +(card(ico('clipboard')+'Inspection reports',ins) if ins else '')
+          +card(ico('file')+'Your documents',docs or '<div class="empty">No documents yet. Ask your landlord for a copy of your agreement.</div>')
+          +msgs+pin+card(ico('phone')+'Your landlord',cont))
+    body+='<a class="btn out full" href="/logout" style="margin:4px 0 16px">'+ico('logout',18)+'Log out</a>'
     return tpage(tid,'me','My account',body)
 def login_page(kind,msg=''):
     biz=E(ST().get('name') or 'Rent')
@@ -540,8 +826,65 @@ def sniff(raw):
     if raw[:3]==b'GIF':return 'image/gif'
     return 'image/jpeg'
 def tenant_files(tid):
-    t=DB['tenants'].get(tid,{})
-    return {d.get('asset') for d in t.get('docs',[]) if d.get('asset')}|{r.get('photo') for r in DB['requests'].values() if r.get('tenantId')==tid and r.get('photo')}
+    t=DB['tenants'].get(tid,{});F={d.get('asset') for d in t.get('docs',[]) if d.get('asset')}
+    for r in DB['requests'].values():
+        if r.get('tenantId')==tid:F|={x for x in [r.get('photo')]+list(r.get('photos') or []) if x}
+    for i in DB['inspections'].values():
+        if i.get('tenantId')==tid and i.get('status') in('sent','acknowledged'):
+            for it in i.get('items',[]):F|=set(it.get('photos') or [])
+    return F
+def keep_answers(c,i,new):
+    """The landlord app saves whole records from a copy up to 5 seconds old; keep what a tenant answered meanwhile."""
+    old=DB[c].get(i) if c in DB else None
+    if not isinstance(old,dict) or not isinstance(new,dict):return new
+    if c=='requests':
+        od,nd=old.get('damage') or {},new.get('damage') or {}
+        if od.get('at') and od.get('at')==nd.get('at') and nd.get('status')=='awaiting' and od.get('status') in('acknowledged','questioned'):new['damage']=od
+        have={(u.get('at'),u.get('status')) for u in new.get('updates') or []}
+        extra=[u for u in old.get('updates') or [] if u.get('by')=='tenant' and (u.get('at'),u.get('status')) not in have]
+        if extra:
+            new['updates']=sorted((new.get('updates') or [])+extra,key=lambda u:epoch(u.get('at')))
+            last=extra[-1]
+            if rkind(old)=='notice' and last.get('status') in('accepted','withdrawn'):new['status']=old.get('status');new['moveDate']=old.get('moveDate')
+    elif c=='inspections':
+        if old.get('status')=='acknowledged' and new.get('status')=='sent' and old.get('sentAt')==new.get('sentAt'):
+            new.update(status='acknowledged',ackAt=old.get('ackAt'),ackText=old.get('ackText'))
+    elif c=='tenants':
+        if old.get('whatsapp') and 'whatsapp' not in new:new['whatsapp']=old['whatsapp']
+    return new
+def keep_settings(new):
+    old=DB['settings'];lb=old.get('lastBackup')
+    if lb and str(new.get('lastBackup') or '')<lb:new['lastBackup']=lb
+    return new
+def backup_zip():
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
+        with LOCK:z.writestr('db.json',json.dumps(DB));z.writestr('pins.json',json.dumps(PINS));z.writestr('stk.json',json.dumps(STK))
+        for n in sorted(os.listdir(DATA+'/files')):
+            if re.fullmatch(r'\w+',n):z.write(DATA+'/files/'+n,'files/'+n)
+        z.writestr('README.txt','Rent app backup made '+now().strftime('%d %b %Y %H:%M')+'. Restore it in the landlord app: More, Backup, Restore from backup.\n')
+    return buf.getvalue()
+def restore_zip(raw):
+    z=zipfile.ZipFile(io.BytesIO(raw));names=set(z.namelist())
+    d=json.loads(z.read('db.json'))
+    if not isinstance(d,dict) or not isinstance(d.get('tenants'),dict):raise ValueError('not a backup')
+    keep=DATA+'/backup/before-restore-'+now().strftime('%Y%m%d-%H%M%S');os.makedirs(keep,exist_ok=True)
+    for n in('db.json','pins.json','stk.json'):
+        if os.path.exists(DATA+'/'+n):shutil.copy(DATA+'/'+n,keep+'/'+n)
+    nf=0
+    with LOCK:
+        for n in names:
+            m=re.fullmatch(r'files/(\w+)',n)
+            if m:
+                with open(DATA+'/files/'+m[1],'wb') as fh:fh.write(z.read(n))
+                nf+=1
+        DB.clear();DB.update(d)
+        for c in COLS:DB.setdefault(c,{})
+        DB.setdefault('settings',{})
+        PINS.clear();PINS.update(json.loads(z.read('pins.json')) if 'pins.json' in names else {})
+        STK.clear();STK.update(json.loads(z.read('stk.json')) if 'stk.json' in names else {})
+        commit();save('pins.json',PINS);save('stk.json',STK)
+    return nf
 SHIM="""<script>(()=>{const subs=[];let last={},data=null;
 const api=async(m,u,b,raw)=>{const r=await fetch(u,{method:m,headers:{'X-App':'1',...(raw?{'Content-Type':raw}:{})},body:raw?b:b&&JSON.stringify(b)});if(r.status===401){location.href='/admin';throw 0}if(!r.ok)throw new Error('Server error '+r.status);return r.json()};
 const fire=()=>data&&subs.forEach(s=>{const j=JSON.stringify(data[s.k]);if(s.j!==j){s.j=j;s.f(JSON.parse(j))}});
@@ -551,8 +894,7 @@ const db={collection:c=>({doc:i=>({set:async o=>{await api('PUT','/api/db/'+c+'/
 doc:()=>({set:async o=>{await api('PUT','/api/db/meta/settings',o);await pull()},onSnapshot:f=>sub('settings',o=>f({exists:true,data:()=>o}))})};
 const caps={db,user:{canEdit:async()=>true},downloads:{save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:data.type}));a.download=filename;a.click()}},
 assets:{upload:async(b,{type})=>api('POST','/api/upload',b,type),delete:async i=>api('DELETE','/api/file/'+i)}};
-window.claude={use:async n=>caps[n]};
-addEventListener('DOMContentLoaded',()=>document.body.insertAdjacentHTML('beforeend','<a href=/admin/pins style="position:fixed;right:8px;top:64px;z-index:4;font-size:12px">Tenant PINs</a>'))})();</script>"""
+window.claude={use:async n=>caps[n]};window.RENT_SERVER=true;})();</script>"""
 # ---- M-Pesa prompt (STK push) to the landlord's till ----
 # Switched on by environment variables in the deployment (never kept in the repo):
 #   MPESA_KEY, MPESA_SECRET  consumer key and secret of the live Daraja app
@@ -685,9 +1027,9 @@ class H(BaseHTTPRequestHandler):
         sec='; Secure' if s.headers.get('X-Forwarded-Proto')=='https' else ''
         s.go(to,f'sid={sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200{sec}')
     def tunnel(s):return bool(s.headers.get('Cf-Connecting-Ip') or s.headers.get('Cf-Ray'))  # came in through Cloudflare, not the house Wi-Fi
-    def body(s):
+    def body(s,limit=15_000_000):
         n=int(s.headers.get('Content-Length') or 0)
-        if n>15_000_000:raise ValueError('too large')
+        if n>limit:raise ValueError('too large')
         return s.rfile.read(n)
     def do_GET(s):
         if s.tunnel():return s.send('Not found',404)  # from the internet only the M-Pesa confirmation is accepted
@@ -707,12 +1049,22 @@ class H(BaseHTTPRequestHandler):
                 return s.js({'st':e.get('st'),'msg':e.get('msg',''),'amount':e.get('amount'),'receipt':'/receipt/'+e['pid'] if pay else '','rno':rno(pay) if pay else ''})
             if p=='/logout':
                 return s.go('/','sid=; Path=/; Max-Age=0')
-            if p in('/bills','/receipts','/repairs','/me') or re.match(r'/(bill|receipt|t/file)/',p):
+            if p in('/pay','/bills','/receipts','/repairs','/requests','/me','/statement') or re.match(r'/(bill|receipt|t/file|req|inspection)/',p):
                 if not tenant:return s.go('/')
+                q=parse_qs(s.path.split('?',1)[1]) if '?' in s.path else {}
+                if p=='/pay':return s.send(t_pay(u))
                 if p=='/bills':return s.send(t_bills(u))
-                if p=='/receipts':return s.send(t_receipts(u))
-                if p=='/repairs':return s.send(t_repairs(u))
+                if p=='/receipts':return s.go('/pay#receipts')
+                if p=='/repairs':return s.go('/requests')
+                if p=='/requests':return s.send(t_requests(u,(q.get('sent') or [''])[0]))
                 if p=='/me':return s.send(t_me(u))
+                if p=='/statement':return s.send(t_statement(u,q))
+                if p=='/req/repair':return s.send(t_req_repair(u))
+                if p=='/req/notice':return s.send(t_req_notice(u))
+                if p=='/req/moretime':return s.send(t_req_moretime(u))
+                if p=='/req/question':return s.send(t_req_question(u,(q.get('about') or [''])[0]))
+                m=re.fullmatch(r'/inspection/(\w+)',p);i=DB['inspections'].get(m[1]) if m else None
+                if i and i.get('tenantId')==u and i.get('status') in('sent','acknowledged'):return s.send(t_inspection(u,m[1]))
                 m=re.fullmatch(r'/bill/(\d{4}-\d{2})',p);t=DB['tenants'][u]
                 if m and (t.get('moveIn') or '9')[:7]<=m[1]<=today().strftime('%Y-%m'):return s.send(t_bill(u,m[1]))
                 m=re.fullmatch(r'/receipt/([\w.~:@+-]+)',p)
@@ -727,6 +1079,11 @@ class H(BaseHTTPRequestHandler):
             if u!='*':return s.send('Login required',401)
             if p=='/admin/pins':return s.send(pins_page())
             if p=='/api/db':return s.js(DB)
+            if p=='/api/backup.zip':
+                z=backup_zip();DB['settings']['lastBackup']=now().isoformat(timespec='seconds');commit()
+                return s.send(z,type='application/zip',hdr={'Content-Disposition':'attachment; filename="rent-backup-%s.zip"'%today()})
+            m=re.fullmatch(r'/admin/statement/([\w.~:@+-]+)',p)
+            if m and m[1] in DB['tenants']:return s.send(admin_statement(m[1],parse_qs(s.path.split('?',1)[1]) if '?' in s.path else {}))
             m=re.fullmatch(r'/_blob/(\w+)',p)
             if m and os.path.exists(DATA+'/files/'+m[1]):
                 raw=open(DATA+'/files/'+m[1],'rb').read()
@@ -741,8 +1098,8 @@ class H(BaseHTTPRequestHandler):
         if cat not in[n for n,_ in CATS]:cat='Other'
         if not text and not photo:return s.js({'error':'Describe the problem or add a photo'},400)
         with LOCK:
-            if len([r for r in DB['requests'].values() if r.get('tenantId')==u and time.time()-num(r.get('ts'))<86400])>=5:
-                return s.js({'error':'You have sent 5 requests today. Please call your landlord.'},429)
+            if len([r for r in DB['requests'].values() if r.get('tenantId')==u and time.time()-num(r.get('ts'))<86400])>=8:
+                return s.js({'error':'You have sent 8 requests today. Please call your landlord.'},429)
             pid=''
             if photo:
                 m=re.match(r'data:image/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$',photo)
@@ -753,9 +1110,10 @@ class H(BaseHTTPRequestHandler):
                 pid=secrets.token_hex(16)
                 with open(DATA+'/files/'+pid,'wb') as fh:fh.write(data)
             t=DB['tenants'][u];at=now().isoformat(timespec='seconds')
-            DB['requests']['q'+secrets.token_hex(6)]={'tenantId':u,'unitId':t.get('unitId',''),'cat':cat,'text':text,'photo':pid,'status':'open','date':str(today()),'created':at,'ts':time.time(),'updates':[{'at':at,'status':'open','note':'Reported'}]}
+            rid='q'+secrets.token_hex(6)
+            DB['requests'][rid]={'tenantId':u,'unitId':t.get('unitId',''),'kind':'repair','cat':cat,'text':text,'photo':pid,'status':'open','date':str(today()),'created':at,'ts':time.time(),'updates':[{'at':at,'status':'open','note':'','by':'tenant'}]}
             commit()
-        return s.js({'ok':True})
+        return s.js({'ok':True,'id':rid})
     def tenant_pay(s,u,raw):
         if u not in DB['tenants']:return s.js({'error':'Please log in again'},401)
         if s.headers.get('X-T')!='1':return s.js({},403)
@@ -780,6 +1138,85 @@ class H(BaseHTTPRequestHandler):
         if err=='net':return s.js({'error':'Could not reach M-Pesa just now. Try again in a minute, or pay using the steps below.'},502)
         if re.search('phone|partya|msisdn',err,re.I):return s.js({'error':'That number cannot get M-Pesa prompts. Check it and try again.'},400)
         return s.js({'error':'M-Pesa did not accept the request. Try again later, or pay using the steps below.'},502)
+    def tenant_req(s,u,f):
+        kind=f.get('kind');text=str(f.get('text') or '').strip()[:1000]
+        with LOCK:
+            if len([r for r in DB['requests'].values() if r.get('tenantId')==u and time.time()-num(r.get('ts'))<86400])>=8:
+                return s.js({'error':'You have sent 8 requests today. Please call your landlord.'},429)
+            t=DB['tenants'][u];at=now().isoformat(timespec='seconds');rid='q'+secrets.token_hex(6)
+            rec={'tenantId':u,'unitId':t.get('unitId',''),'kind':kind,'status':'sent','date':str(today()),'created':at,'ts':time.time(),'text':text,'updates':[{'at':at,'status':'sent','note':'','by':'tenant'}]}
+            if kind=='notice':
+                if live_notice(u):return s.js({'error':'You have already given notice. See it under Requests.'},409)
+                md=pdate(f.get('moveDate'));first=today()+datetime.timedelta(days=notice_days())
+                if not md:return s.js({'error':'Choose the date you will move out'},400)
+                if md<first:return s.js({'error':'The earliest move-out date is '+dl(str(first))+' because of the notice period.'},400)
+                if md>today()+datetime.timedelta(days=366):return s.js({'error':'Choose a date within the next year'},400)
+                ref=msisdn(f.get('refundPhone'))
+                if not ref:return s.js({'error':'Enter the M-Pesa number for your deposit refund'},400)
+                rec.update(moveDate=str(md),reason=str(f.get('reason') or '')[:80],refundPhone=ref)
+            elif kind=='moretime':
+                cur=today().strftime('%Y-%m');due=bill(u,cur)['due']
+                if due<=0:return s.js({'error':'You have nothing to pay right now.'},400)
+                if any(r.get('month')==cur and r.get('status') in('sent','approved') for _,r in reqs(u,'moretime')):return s.js({'error':'You already asked for more time this month.'},409)
+                pb=pdate(f.get('payBy'))
+                if not pb or pb<=today() or pb>today()+datetime.timedelta(days=30):return s.js({'error':'Choose a date within the next 30 days'},400)
+                amt=num(f.get('amount'))
+                if not 0<amt<=10_000_000:return s.js({'error':'Enter the amount you will pay'},400)
+                rec.update(month=cur,payBy=str(pb),amount=round(min(amt,due)))
+            elif kind=='question':
+                if not text:return s.js({'error':'Write your question'},400)
+                rec.update(about=str(f.get('about') or '')[:120])
+            else:return s.js({'error':'Something went wrong — try again'},400)
+            DB['requests'][rid]=rec;commit()
+        return s.js({'ok':True,'id':rid,'go':'/requests?sent='+rid})
+    def tenant_act(s,u,f):
+        what=f.get('what');action=f.get('action');i=str(f.get('id') or '');text=str(f.get('text') or '').strip()[:1000]
+        with LOCK:
+            at=now().isoformat(timespec='seconds')
+            if what=='inspection':
+                ins=DB['inspections'].get(i)
+                if not ins or ins.get('tenantId')!=u:return s.js({'error':'Not found'},404)
+                if ins.get('status')!='sent':return s.js({'error':'This report is already confirmed.'},409)
+                ins.update(status='acknowledged',ackAt=at,ackText=text);commit()
+                return s.js({'msg':'Thank you — your landlord can see that you confirmed it','reload':True})
+            r=DB['requests'].get(i)
+            if not r or r.get('tenantId')!=u:return s.js({'error':'Not found'},404)
+            if what=='damage':
+                d=r.get('damage') or {}
+                if d.get('status')!='awaiting':return s.js({'error':'This charge has already been answered.'},409)
+                if action=='question':
+                    if not text:return s.js({'error':'Say why you disagree, then tap Question it'},400)
+                    d.update(status='questioned',question=text,qAt=at);r.setdefault('updates',[]).append({'at':at,'status':'question','note':text,'by':'tenant'})
+                elif action=='ack':
+                    if d.get('via')=='bill':
+                        cid='r_'+i;DB['charges'][cid]={'tenantId':u,'desc':'Repair (tenant): '+(d.get('reason') or r.get('cat') or 'damage'),'amount':num(d.get('share')),'date':str(today()),'auto':'r','req':i};d['chargeId']=cid
+                    d.update(status='acknowledged',ackAt=at,ackText=text);r.setdefault('updates',[]).append({'at':at,'status':'ack','note':text,'by':'tenant'})
+                else:return s.js({'error':'Something went wrong — try again'},400)
+                r['damage']=d;commit()
+                return s.js({'msg':'Thank you — your landlord can see your answer','reload':True})
+            if what=='notice' and rkind(r)=='notice':
+                if action=='agree' and r.get('status')=='changed':
+                    r.update(status='accepted',moveDate=r.get('proposedDate'));r.setdefault('updates',[]).append({'at':at,'status':'accepted','note':'You agreed to '+dl(r.get('proposedDate')),'by':'tenant'})
+                elif action=='withdraw' and r.get('status') in('sent','accepted','changed'):
+                    r['status']='withdrawn';r.setdefault('updates',[]).append({'at':at,'status':'withdrawn','note':'','by':'tenant'})
+                else:return s.js({'error':'This notice cannot be changed now.'},409)
+                commit();return s.js({'msg':'Done — your landlord can see it','reload':True})
+        return s.js({'error':'Something went wrong — try again'},400)
+    def tenant_pin(s,u,f):
+        cur,new=str(f.get('current') or ''),str(f.get('new') or '')
+        if not re.fullmatch(r'\d{4,6}',new):return s.js({'error':'Use 4 to 6 digits for your new PIN'},400)
+        if new!=str(f.get('confirm') or ''):return s.js({'error':'The two new PINs are not the same'},400)
+        k='pin:'+u
+        with LOCK:
+            if len([x for x in FAIL.get(k,[]) if x>time.time()-900])>=5:return s.js({'error':'Too many tries. Wait 15 minutes.'},429)
+            if not pin_ok(u,cur):FAIL.setdefault(k,[]).append(time.time());return s.js({'error':'Your current PIN is wrong'},400)
+            salt=secrets.token_hex(16);PINS[u]={'s':salt,'h':hp(new,salt)};save('pins.json',PINS)
+        return s.js({'msg':'PIN changed. Use the new one next time you log in.','reset':True})
+    def tenant_wa(s,u,f):
+        no=msisdn(f.get('number'))
+        if not no:return s.js({'error':'Enter a number like 0712 345 678'},400)
+        with LOCK:DB['tenants'][u]['whatsapp']='0'+no[3:];commit()
+        return s.js({'msg':'Saved — WhatsApp messages go to '+tel_show(no)})
     def mp_cb(s,raw):
         """Safaricom's result for a prompt (only when MPESA_CALLBACK_URL is set). Adds the M-Pesa code to the receipt."""
         try:
@@ -794,7 +1231,7 @@ class H(BaseHTTPRequestHandler):
                 mp_save()
         return s.js({'ResultCode':0,'ResultDesc':'Accepted'})
     def write(s,method):
-        u=s.who();p=s.path;raw=s.body();ip=s.headers.get('CF-Connecting-IP') or s.client_address[0]
+        u=s.who();p=s.path;raw=s.body(300_000_000 if p=='/api/restore' and u=='*' else 15_000_000);ip=s.headers.get('CF-Connecting-IP') or s.client_address[0]
         m=re.fullmatch(r'/pay/cb/(\w+)',p)
         if m and method=='POST' and mp_on() and hmac.compare_digest(m[1],mp_cb_token()):return s.mp_cb(raw)
         if m:return s.send('Not found',404)
@@ -808,16 +1245,26 @@ class H(BaseHTTPRequestHandler):
                     if hmac.compare_digest(hp(f.get('password',''),ADMIN['salt']),ADMIN['hash']):return s.start('*','/admin')
                 else:
                     for tid,t in DB['tenants'].items():
-                        if not t.get('moveOut') and p9(t.get('phone'))==keys[1] and tid in PINS and hmac.compare_digest(PINS[tid],f.get('pin','')):return s.start(tid,'/')
+                        if can_login(t) and p9(t.get('phone'))==keys[1] and tid in PINS and pin_ok(tid,f.get('pin','')):return s.start(tid,'/')
                 for k in keys:FAIL.setdefault(k,[]).append(time.time())
             return s.send(admin_login('Wrong password') if admin else tenant_login('Wrong phone number or PIN'))
         if p=='/t/request' and method=='POST':return s.tenant_request(u,raw)
         if p=='/t/pay' and method=='POST':return s.tenant_pay(u,raw)
+        if p in('/t/req','/t/act','/t/pin','/t/whatsapp') and method=='POST':
+            if u not in DB['tenants']:return s.js({'error':'Please log in again'},401)
+            if s.headers.get('X-T')!='1':return s.js({},403)
+            try:f=json.loads(raw or b'{}');assert isinstance(f,dict)
+            except(ValueError,AssertionError):return s.js({'error':'Something went wrong — try again'},400)
+            return {'/t/req':s.tenant_req,'/t/act':s.tenant_act,'/t/pin':s.tenant_pin,'/t/whatsapp':s.tenant_wa}[p](u,f)
         if u!='*':return s.send('Login required',401)
         with LOCK:
             if p=='/admin/reset':
                 PINS.pop(parse_qs(raw.decode())['id'][0],None);return s.go('/admin/pins')
             if s.headers.get('X-App')!='1':return s.js({},403)
+            if p=='/api/restore' and method=='POST':
+                try:n=restore_zip(raw)
+                except Exception as x:return s.js({'error':'That file is not a backup from this app'},400)
+                return s.js({'ok':True,'files':n})
             if p=='/api/upload':
                 i=secrets.token_hex(16)
                 with open(DATA+'/files/'+i,'wb') as fh:fh.write(raw)
@@ -829,9 +1276,9 @@ class H(BaseHTTPRequestHandler):
             m=re.fullmatch(r'/api/db/(\w+)/([\w.~:@+-]+)',p)
             if not m:return s.js({},404)
             c,i=m.groups()
-            if c=='meta' and i=='settings' and method=='PUT':DB['settings']=json.loads(raw)
+            if c=='meta' and i=='settings' and method=='PUT':DB['settings']=keep_settings(json.loads(raw))
             elif c in COLS:
-                if method=='PUT':DB[c][i]=json.loads(raw)
+                if method=='PUT':DB[c][i]=keep_answers(c,i,json.loads(raw))
                 else:DB[c].pop(i,None)
             else:return s.js({},404)
             commit();s.js({})
