@@ -257,7 +257,14 @@ ICON={'home':'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"
 'chart':'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
 'file':'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'}
 def ico(name,size=22):return '<svg width="%d" height="%d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">%s</svg>'%(size,size,ICON[name])
-def HEAD(title):return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0f7a4c"><title>'+E(title)+'</title><style>'+TCSS+'</style></head>'
+def HEAD(title):return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0f7a4c">'
+    '<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">'
+    '<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="'+E(ST().get('name') or 'Rent')+'">'
+    '<title>'+E(title)+'</title><style>'+TCSS+'</style></head>')
+def manifest():
+    n=ST().get('name') or 'Rent'
+    return json.dumps({'name':n,'short_name':n if len(n)<=15 else n.split()[0],'start_url':'/','scope':'/','display':'standalone','background_color':'#0f7a4c','theme_color':'#0f7a4c',
+        'icons':[{'src':'/icon-192.png','sizes':'192x192','type':'image/png'},{'src':'/icon-512.png','sizes':'512x512','type':'image/png','purpose':'any maskable'}]})
 TABS=[('home','/','home','Home'),('bills','/bills','bill','Bills'),('receipts','/receipts','receipt','Receipts'),('repairs','/repairs','wrench','Repairs'),('me','/me','user','Me')]
 def initials(n):return ''.join(w[0] for w in str(n or '').split()[:2]).upper() or '?'
 def tpage(tid,tab,heading,body,back=None):
@@ -351,6 +358,11 @@ def t_home(tid):
         lastday=datetime.date.fromisoformat(dd)+datetime.timedelta(days=grace())
         if today()<=lastday:hero+='<div class="late warn">Pay by '+dl(str(lastday))+' to avoid a '+kes(pen)+' late fee.</div>'
     body+=card('',hero)
+    body+=('<section class="card" id="a2hs" hidden><div class="h">'+ico('home')+'Keep this on your phone</div>'
+           '<div class="sub" style="margin-bottom:10px">Add this page to your Home screen and it opens like an app — no typing next time.</div>'
+           '<div class="flow" style="margin:0 0 12px"><span>Chrome ⋮ menu</span><i>›</i><span>Add to Home screen</span><i>›</i><span>Add</span></div>'
+           '<button class="btn ghost full" type="button" onclick="try{localStorage.setItem(\'a2hs\',\'1\')}catch(e){}this.closest(\'section\').hidden=true">Done</button></section>'
+           '<script>(()=>{let d=false;try{d=localStorage.getItem("a2hs")==="1"}catch(e){}if(!d&&!matchMedia("(display-mode: standalone)").matches)document.getElementById("a2hs").hidden=false})()</script>')
     body+=pay_card(t)
     lab,amount=due_label(b)
     lines=bill_lines(b) or '<div class="empty">No charges yet this month.</div>'
@@ -511,6 +523,9 @@ class H(BaseHTTPRequestHandler):
         u=s.who();p=s.path.split('?')[0];HOST[0]=("https" if s.headers.get("X-Forwarded-Proto")=="https" else "http")+"://"+s.headers.get("Host","")
         with LOCK:
             tenant=u in DB['tenants']
+            if p=='/manifest.webmanifest':return s.send(manifest(),type='application/manifest+json')
+            if p in('/icon-192.png','/icon-512.png','/apple-touch-icon.png') and os.path.exists(ROOT+p):
+                return s.send(open(ROOT+p,'rb').read(),type='image/png',hdr={'Cache-Control':'public, max-age=86400'})
             if p=='/':return s.send(t_home(u) if tenant else tenant_login())
             if p=='/logout':
                 return s.go('/','sid=; Path=/; Max-Age=0')
