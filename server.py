@@ -1039,7 +1039,7 @@ def mp_hello():
     except Exception as x:MP_STATE.update(ok=False,msg=str(x));print('M-Pesa prompt problem:',x,flush=True)
 def mp_admin():
     if mp_on():
-        h='<p>✅ <b>M-Pesa prompt is on</b>: %s %s%s. Tenants see “Pay with an M-Pesa prompt” on their Home page.</p>'%('Buy Goods till' if MP['TILL'] else 'Paybill',E(MP['TILL'] or MP['SHORTCODE']),' (sandbox test)' if 'sandbox' in MP_BASE else '')
+        h='<p>✅ <b>M-Pesa prompt is on</b>: %s %s%s. Tenants see “Pay with an M-Pesa prompt” on their Pay page.</p>'%('Buy Goods till' if MP['TILL'] else 'Paybill',E(MP['TILL'] or MP['SHORTCODE']),' (sandbox test)' if 'sandbox' in MP_BASE else '')
         if MP_STATE['ok'] is False:h+='<p>⚠️ Could not connect to Safaricom: '+E(MP_STATE['msg'])+'</p>'
     else:h='<p>M-Pesa prompt is off. '+(E(MP_STATE['msg'])+'.' if MP_STATE['msg'] else 'Add the MPESA_ settings to the deployment to switch it on.')+'</p>'
     rows=''
