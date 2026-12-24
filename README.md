@@ -12,13 +12,16 @@ Landlord app at `/admin`; tenants log in at `/` with their phone number and PIN.
 **Landlord app (one tab per task):** Home (collected, owed, alerts, next tasks), Month (readings → bills → money in → reminders and late fees), Requests (repairs and who pays, notices to move out, more time, questions, damage you found), People (tenants, houses, announcements, PINs), More (expenses and tax, backup, settings).
 
 - **Repairs the tenant caused:** choose who pays (you, tenant or split). The tenant's share is charged only after they acknowledge it in their app, or they can question it. It goes on their bill or is taken from the deposit at move-out. The repair cost is recorded as your expense.
-- **Notice to move out:** the tenant picks a date at least one notice period away (from the tenancy agreement). You accept it or suggest another date, book the inspection, then *Move out* fills the deposit deductions.
+- **Notice to move out:** the tenant picks a date at least one notice period away (from the tenancy agreement). You accept it or suggest another date, book the inspection, then *Move out* fills the deposit deductions. Once a date is agreed, the tenant can only ask to stay; you decide.
 - **More time to pay:** if you approve, no late fee for that month before the agreed date.
 - **Inspections:** move-in and move-out checklists, room by room, with photos. The tenant confirms the report in their app, or questions it. At move-out the tenant sees the damage found (or *No damage found*) and what comes from the deposit, and acknowledges it before leaving; *Move out* shows whether they have.
 - **Agreed stays agreed:** a repair charge or inspection report the tenant has answered can't be changed quietly. Changing a report turns it back into a draft to send again, and the version they agreed to is kept. If you change something while they are looking at it, they are asked to look again first.
-- **Move-out day:** rent is charged up to the day before the tenant leaves. A tenant who is paid up to that day owes nothing for the next rent month.
+- **Move-out day:** rent is charged up to the day before the tenant leaves. A tenant who is paid up to that day owes nothing for the next rent month. A move-out is confirmed on the day, not before. *Undo move-out* puts everything back. After moving out, tenants can still see their account and ask a question, but not report repairs.
 - **Deposits:** a payment marked *Deposit* goes to *Deposit held*, never to rent. Older deposit payments that were counted as rent show an alert; one tap corrects each.
-- **Two tenants in one month:** when a house changes hands, *Meter readings* shows a row for each, and each pays for their own units.
+- **Two tenants in one month:** when a house changes hands, *Meter readings* shows a row for each, and each pays for their own units. Put the meter readings at move-in in the new tenant's details, so their first bill starts there.
+- **Rates:** each month keeps the water, electricity and garbage price it was billed at. *Use today's rates* in Meter readings changes it on purpose.
+- **Cancelled payments and history:** a payment is cancelled with a reason, not deleted, and its receipt number is never used again. More → *History* lists cancelled payments and every change made in the landlord app.
+- **Deleting a tenant** removes their payments, bills, repairs, reports, documents, photos and PIN for good. Older backups still hold them. For someone who only moved out, use *Move out*.
 - **One tap, app and WhatsApp:** saving an update puts it in the tenant's app and opens WhatsApp with the message ready, with a link to that exact item. Tenants' reports and answers reach your app and open WhatsApp to you in the same way. If a phone blocks it, a WhatsApp button is shown instead. More → Business details can switch one tap off, so the message is shown first. Notices open WhatsApp to pick your tenants' group; rent reminders also show in the tenant's app.
 - **Leak alert** when a house uses at least twice its usual water.
 - **Pay in bits:** the M-Pesa prompt has amount buttons (all, half, 1,000, 500). Once a tenant is paid up, Home shows how much is put aside for next month's rent, with a *Pay ahead* button.
@@ -27,12 +30,12 @@ Landlord app at `/admin`; tenants log in at `/` with their phone number and PIN.
 - **Rent day in the calendar:** the Pay page adds a monthly *Rent due* event to the tenant's phone calendar (Google Calendar, or a calendar file for iPhone and others) with reminders 2 days before and on the day.
 - **Still not fixed:** when you mark a repair fixed, the tenant is asked *Is it working now?* They confirm it, or tap *Still not fixed* with a reason, which reopens it for you (in the app and on WhatsApp).
 - **Welcome page:** More → *Welcome page for tenants* for your message, house rules, garbage day and emergency numbers. Tenants see it with how to pay, rent day, Wi-Fi and your contacts; new tenants get it on Home for their first month.
-- **On-time streak:** tenants see how many months in a row they paid by the due date (plus grace days, or the date you agreed). Bills you enter after the due date don't count against them.
+- **On-time streak:** tenants see how many months in a row they paid by the due date (plus grace days, or the date you agreed). Bills you enter after the due date don't count against them. A month counts once its rent is due.
 - **Refer a friend:** when a house is free, tenants can share it on WhatsApp with your number and their name. Pick *Referred by* in the new tenant's details.
 - **Rewards (optional):** More → *Rewards for tenants*: an amount after so many months on time, and for a referral. When one is earned you get an alert; one tap takes it off the tenant's rent and tells them.
 - **Meter photos:** tap 📷 beside a reading to attach a photo of the meter; tenants see it on that month's bill.
 - **Camera links:** People → 📹 Cameras. Paste the link to each camera's live video (your DVR's web address, an RTSP link for the VLC app, or a share link from the camera's app) and tick the ones tenants may open. Tenants get a *Compound cameras* button on Home. The app only shows the links; the video never passes through it. Tenants can see the link itself, so if it holds a DVR login, use a view-only user for those cameras.
-- **Backup:** More → Backup downloads one file with all records, PINs, photos and documents; *Restore from backup* puts it back (the replaced records are kept in `RENT_DATA/backup/`).
+- **Backup:** More → Backup downloads one file with all records, PINs, photos and documents. The file has no password, so keep it somewhere private. *Restore from backup* checks the whole file first, then puts it back (the replaced records are kept in `RENT_DATA/backup/`).
 
 ## Homedroid deployment settings
 
@@ -52,9 +55,15 @@ Environment variables:
 | `ADMIN_PASSWORD` | the landlord password (8+ characters) |
 | `RENT_DATA` | `~/rentapp-data` |
 
-- Records are kept in `RENT_DATA`, outside the app folder, so new versions of the app never touch them. Daily copies go to `RENT_DATA/backup/`.
+- Records are kept in `RENT_DATA`, outside the app folder, so new versions of the app never touch them. Daily copies of the records and PINs go to `RENT_DATA/backup/` (kept for 30 days, then one a month for a year); photos are only in the backup you download. If the records file is ever damaged, the app opens the last good copy and tells you on Home.
 - To change the landlord password, edit `ADMIN_PASSWORD` and restart the deployment.
 - Records, PINs and passwords are never stored in this repository.
+
+## Logins and PINs
+
+- Tenants stay logged in for 30 days, the landlord for 12 hours, also after a restart or update.
+- PINs have 6 digits; easy ones such as 123456 are refused. A PIN you issue is hidden once the tenant has used it. If they forget it, tap *New* on Tenant PINs: that also logs out their phones.
+- On the house Wi-Fi the app uses plain http, so use your https address for the landlord app even at home if you have set it up (see below).
 
 ## Wrong passwords
 
@@ -71,7 +80,8 @@ Tenants always use the house Wi-Fi. To open the landlord app from anywhere, it g
 1. Cloudflare Zero Trust → Networks → Tunnels → your tunnel → *Public hostname* → add `rent.medsuite.co.ke`, service `HTTP`, URL `localhost:8910`.
 2. Zero Trust → Access → Applications → *Add* → *Self-hosted* → `rent.medsuite.co.ke`, with a policy that allows only your email (one-time PIN).
 3. In Homedroid add the environment variable `RENT_REMOTE_URL` = `https://rent.medsuite.co.ke` and restart.
-4. Open `https://rent.medsuite.co.ke/admin` → email code → landlord password.
+4. So the app can check that Cloudflare really sent you: in Zero Trust → Access → Applications → your app, copy the *Application Audience (AUD) tag*. In Homedroid add `RENT_ACCESS_AUD` = that tag and `RENT_ACCESS_TEAM` = your team name (the first part of `yourteam.cloudflareaccess.com`), then restart.
+5. Open `https://rent.medsuite.co.ke/admin` → email code → landlord password.
 
 From the internet only the landlord app answers (`/admin`, its data and photos), and only when Cloudflare Access has checked you; tenant pages say they work on the house Wi-Fi only. Tenants' WhatsApp messages then link to this address. Without `RENT_REMOTE_URL` nothing is reachable from outside except the M-Pesa confirmation.
 
