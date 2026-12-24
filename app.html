@@ -253,6 +253,7 @@ function render(){
   $('#main').innerHTML=(mode==='loading'?'<div class="empty">Loading your records…</div>':V());
   const s=$('#q');if(s&&document.activeElement!==s&&q){s.value=q}
   if(DEEP)setTimeout(deep,0);
+  if(SRV)loadRewards();
 }
 
 function monthNav(cur,fn){return `<div class="monthnav"><button class="iconbtn" onclick="App.${fn}(-1)">‹</button><b>${mLabel(cur)}</b><button class="iconbtn" onclick="App.${fn}(1)">›</button></div>`}
@@ -307,6 +308,12 @@ function vMore(){
   const lb=st.lastBackup;
   return `<div class="card row between" style="cursor:pointer" onclick="location.hash='expenses'"><div><b>Expenses and tax</b><div class="small muted">Money out, profit and rental income tax</div></div><span class="muted" style="font-size:22px">›</span></div>
   ${SRV?`<div class="card"><h3 style="margin:0 0 4px">Backup</h3><p class="small muted" style="margin:0 0 10px">One file with every record, photo and document. Keep it on your laptop or Google Drive. ${lb?'Last saved '+dLabel(String(lb).slice(0,10))+'.':'Not saved yet.'}</p><div class="btns"><a class="btn sm p" href="/api/backup.zip" download>Download backup</a><label class="btn sm">Restore from backup<input type="file" accept=".zip,application/zip" hidden onchange="App.restoreZip(this)"></label></div></div>`:''}
+  <div class="card row between" style="cursor:pointer" onclick="App.welcomeEdit()"><div><b>Welcome page for tenants</b><div class="small muted">House rules, garbage day and emergency numbers</div></div><span class="muted" style="font-size:22px">›</span></div>
+  <div class="card"><h3 style="margin:0 0 4px">Rewards for tenants</h3><p class="small muted" style="margin:0 0 6px">Optional: leave an amount empty for no reward. When one is earned you get an alert, and one tap takes it off the tenant’s rent.</p>
+  <div class="two"><div><label>On-time reward (KES)</label><input id="rw_s" inputmode="numeric" value="${esc(st.streakReward||'')}" placeholder="e.g. 500"></div><div><label>After months on time in a row</label><input id="rw_n" inputmode="numeric" value="${esc(st.streakMonths||'')}" placeholder="e.g. 6"></div></div>
+  <label>Refer-a-friend reward (KES)</label><input id="rw_r" inputmode="numeric" value="${esc(st.referReward||'')}" placeholder="e.g. 1000">
+  <div class="small muted" style="margin-top:4px">For referrals, pick who referred a new tenant in their details.</div>
+  <div class="btns" style="margin-top:10px"><button class="btn sm p" onclick="App.saveRewards()">Save rewards</button></div></div>
   <div class="card row between" style="cursor:pointer" onclick="App.agrEdit()"><div><b>Tenancy agreement</b><div class="small muted">Landlord name, notice period and clause wording</div></div><span class="muted" style="font-size:22px">›</span></div>
   <div class="card row between" style="cursor:pointer" onclick="location.hash='units'"><div><b>Houses</b><div class="small muted">${Object.keys(S.units).length} houses · rent, meters, add or remove</div></div><span class="muted" style="font-size:22px">›</span></div>
   <div class="card"><h3 style="margin:0 0 4px">Business details</h3>
@@ -802,6 +809,7 @@ function tenantForm(id,unitId){
   <label>Next of kin phone</label><input id="t_kp" inputmode="tel" value="${esc(t.kinPhone||'')}">
   <div class="two"><div><label>Wi-Fi username</label><input id="t_wu" autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(t.wifiUser||'')}" placeholder="optional"></div><div><label>Wi-Fi password</label><input id="t_wp" autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(t.wifiPass||'')}" placeholder="optional"></div></div>
   <div class="small muted" style="margin-top:2px">Shown on the tenant’s Me page with copy buttons, so they never lose it.</div>
+  <label>Referred by (optional)</label><select id="t_ref"><option value="">— Nobody —</option>${tenantsSorted().filter(([x,tt])=>x!==id&&!tt.moveOut).map(([x,tt])=>`<option value="${x}" ${t.referredBy===x?'selected':''}>${esc(unitShort(tt.unitId))} · ${esc(tt.name)}</option>`).join('')}</select>
   <label>Notes</label><input id="t_notes" value="${esc(t.notes)}" placeholder="Anything else">
   <p class="small muted">Rent is charged in full on the 1st of each month from the move-in month.</p>
   <div class="foot">${id?`<button class="btn d" onclick="App.delTenant('${id}')">Delete</button>`:''}<button class="btn" onclick="App.close()">Cancel</button><button class="btn p" onclick="App.saveTenant('${id||''}')">Save</button></div>`);
@@ -813,7 +821,7 @@ async function saveTenant(id){
   const old=id?S.tenants[id]:{};
   let base=old;const newRent=num(v('t_rent'));
   if(id&&newRent!==num(old.rent)){base=withRent(old,newRent,v('t_from')||CUR)}
-  const obj={...base,name,phone:v('t_phone'),altPhone:v('t_alt'),unitId:v('t_unit'),rent:id?base.rent:newRent,deposit:num(v('t_dep')),moveIn:v('t_in'),opening:num(v('t_open')),notes:v('t_notes'),idNo:v('t_id'),kinName:v('t_kn'),kinPhone:v('t_kp'),wifiUser:v('t_wu'),wifiPass:v('t_wp'),updated:Date.now()};
+  const obj={...base,name,phone:v('t_phone'),altPhone:v('t_alt'),unitId:v('t_unit'),rent:id?base.rent:newRent,deposit:num(v('t_dep')),moveIn:v('t_in'),opening:num(v('t_open')),notes:v('t_notes'),idNo:v('t_id'),kinName:v('t_kn'),kinPhone:v('t_kp'),wifiUser:v('t_wu'),wifiPass:v('t_wp'),referredBy:v('t_ref'),updated:Date.now()};
   if(id)obj.moveOut=v('t_out')||'';
   if(await put('tenants',id||uid('t'),obj)){close();toast('Tenant saved')}
 }
@@ -983,12 +991,12 @@ function readings(M){
     const occ=Object.entries(S.tenants).filter(([,t])=>t.unitId===uid_&&activeIn(t,M)).sort((a,b)=>(b[1].moveIn||'').localeCompare(a[1].moveIn||''))[0];if(!occ)return;
     const ex=S.readings[uid_+'_'+M]||{};
     rows.push({uid:uid_,tid:occ[0],name:occ[1].name,label:unitName(uid_),water:u.water!==false,elec:u.elec!==false,
-      wPrev:has(ex.wPrev)?ex.wPrev:prevReading(uid_,M,'w'),wCur:has(ex.wCur)?ex.wCur:'',ePrev:has(ex.ePrev)?ex.ePrev:prevReading(uid_,M,'e'),eCur:has(ex.eCur)?ex.eCur:'',
+      wPhoto:ex.wPhoto||'',ePhoto:ex.ePhoto||'',wPrev:has(ex.wPrev)?ex.wPrev:prevReading(uid_,M,'w'),wCur:has(ex.wCur)?ex.wCur:'',ePrev:has(ex.ePrev)?ex.ePrev:prevReading(uid_,M,'e'),eCur:has(ex.eCur)?ex.eCur:'',
       garbage:u.garbage!==''&&u.garbage!=null?num(u.garbage):num(S.settings.garbage)});
   });
   RD.rows=rows;
   const wr=num(S.settings.waterRate),er=num(S.settings.elecRate);
-  const meterRow=(i,k,lbl,r)=>`<div class="row small" style="gap:8px;margin-top:6px"><span style="width:62px;font-weight:600">${lbl}</span><input id="rd_${k}p_${i}" inputmode="decimal" placeholder="Previous" value="${esc(r[k+'Prev'])}" oninput="App.rdCalc(${i})"><input id="rd_${k}c_${i}" inputmode="decimal" placeholder="Current" value="${esc(r[k+'Cur'])}" oninput="App.rdCalc(${i})"></div><div class="small muted" id="rd_${k}o_${i}" style="text-align:right;margin-top:2px"></div>`;
+  const meterRow=(i,k,lbl,r)=>`<div class="row small" style="gap:8px;margin-top:6px"><span style="width:62px;font-weight:600">${lbl}</span><input id="rd_${k}p_${i}" inputmode="decimal" placeholder="Previous" value="${esc(r[k+'Prev'])}" oninput="App.rdCalc(${i})"><input id="rd_${k}c_${i}" inputmode="decimal" placeholder="Current" value="${esc(r[k+'Cur'])}" oninput="App.rdCalc(${i})"><label class="iconbtn" title="Photo of the meter" style="flex:none;cursor:pointer">📷<input type="file" accept="image/*" capture="environment" hidden onchange="App.rdPhoto(${i},'${k}',this.files)"></label></div><div class="small" id="rd_${k}ph_${i}" style="text-align:right;color:var(--acc)">${r[k+'Photo']?'✓ Photo':''}</div><div class="small muted" id="rd_${k}o_${i}" style="text-align:right;margin-top:2px"></div>`;
   modal(`<div class="row between"><h3>Meter readings</h3><button class="iconbtn" onclick="App.close()">×</button></div>
   <div class="monthnav" style="margin:6px 0"><button class="iconbtn" onclick="App.rdMonth(-1)">‹</button><b>${mLabel(M)} bill</b><button class="iconbtn" onclick="App.rdMonth(1)">›</button></div>
   <p class="small muted" style="margin:0 0 10px">Water ${wr?KES(wr)+'/unit':'<b>rate not set</b>'} · Electricity ${er?KES(er)+'/unit':'<b>rate not set</b>'} · Garbage ${KES(S.settings.garbage)}/month. Change rates in Settings.</p>
@@ -1023,7 +1031,7 @@ async function saveReadings(){
   for(let i=0;i<RD.rows.length;i++){
     const r=RD.rows[i],o=rdVals(i),line={label:r.label,name:r.name,items:[],warn:[]};
     const ex=S.readings[r.uid+'_'+M]||{};
-    const doc={unitId:r.uid,month:M,date:today(),wPrev:ex.wPrev??'',wCur:ex.wCur??'',ePrev:ex.ePrev??'',eCur:ex.eCur??''};
+    const doc={unitId:r.uid,month:M,date:today(),wPrev:ex.wPrev??'',wCur:ex.wCur??'',ePrev:ex.ePrev??'',eCur:ex.eCur??'',wPhoto:r.wPhoto||ex.wPhoto||'',ePhoto:r.ePhoto||ex.ePhoto||''};
     const set=async(key,amt,desc)=>{const cid=key+'_'+r.uid+'_'+M;if(amt>0){await put('charges',cid,{tenantId:r.tid,desc,amount:Math.round(amt*100)/100,date,auto:key})}else if(S.charges[cid])await del('charges',cid)};
     for(const [k,nm,rate] of [['w','Water',num(S.settings.waterRate)],['e','Electricity',num(S.settings.elecRate)]]){
       if(!(k==='w'?r.water:r.elec))continue;
@@ -1345,7 +1353,7 @@ const tshow=p=>{const d=digits(p);return d.length===12&&d.startsWith('254')?'0'+
 const firstName=t=>((t&&t.name)||'').split(' ')[0];
 const rk=r=>r.kind||'repair';
 const RCATS=['Water / plumbing','Electricity','Door / window / lock','Toilet / drainage','Security','Other'];
-const UPDL={open:'Reported',progress:'In progress',fixed:'Fixed',charge:'Charge set',waived:'Charge cancelled',ack:'Acknowledged',question:'Questioned',reply:'You replied',sent:'Sent',accepted:'Date agreed',changed:'New date suggested',inspection:'Inspection booked',withdrawn:'Withdrawn',done:'Moved out',approved:'Approved',declined:'Declined',answered:'Answered',charged:'Charged'};
+const UPDL={open:'Reported',progress:'In progress',fixed:'Fixed',confirmed:'Confirmed fixed',reopened:'Still not fixed',charge:'Charge set',waived:'Charge cancelled',ack:'Acknowledged',question:'Questioned',reply:'You replied',sent:'Sent',accepted:'Date agreed',changed:'New date suggested',inspection:'Inspection booked',withdrawn:'Withdrawn',done:'Moved out',approved:'Approved',declined:'Declined',answered:'Answered',charged:'Charged'};
 function waTo(tid){const t=S.tenants[tid]||{};return intl(t.whatsapp||t.phone)}
 function portalLink(){const p=window.RENT_PORTAL||'';if(p&&!/\/\/(localhost|127\.|\[::1\]|0\.0\.0\.0)/.test(p))return p;return SRV&&!/^(localhost|127\.|\[::1\])/.test(location.hostname)?location.origin:''}
 const dot=x=>String(x||'').trim().replace(/[.!?\s]+$/,'');
@@ -1378,9 +1386,10 @@ function leakA(u,M){
   return avg>0&&cur>=2*avg&&cur-avg>=3?{used:cur,avg}:null;
 }
 function inspWait(){return Object.values(S.inspections||{}).filter(i=>i.status==='questioned').length}
+function reopenedR(r){const lu=(r.updates||[]).slice(-1)[0]||{};return rk(r)==='repair'&&(r.status||'open')==='open'&&lu.by==='tenant'&&lu.status==='reopened'}
 function needsMe(r){const k=rk(r),d=r.damage||{};
   if(d.status==='questioned')return true;
-  if(k==='repair')return (r.status||'open')==='open'&&r.source!=='landlord';
+  if(k==='repair')return (r.status||'open')==='open'&&(r.source!=='landlord'||reopenedR(r));
   return ['notice','moretime','question'].includes(k)&&r.status==='sent'}
 function brokenPromise(r){return rk(r)==='moretime'&&r.status==='approved'&&r.payBy<today()&&addDays(r.payBy,14)>=today()&&balanceOn(r.tenantId,r.payBy)>0}
 function promised(tid,M){return Object.values(S.requests).some(r=>rk(r)==='moretime'&&r.status==='approved'&&r.tenantId===tid&&r.month===M&&(today()<=r.payBy||balanceOn(tid,r.payBy)<=0))}
@@ -1388,7 +1397,9 @@ function leavingOf(tid){const n=Object.values(S.requests).find(r=>rk(r)==='notic
 function adminAlerts(){
   const seen=num(S.settings.alertsSeen),A=[],who=r=>{const t=S.tenants[r.tenantId]||{};return unitShort(r.unitId||t.unitId)+' · '+(t.name||'')};
   Object.entries(S.requests).forEach(([id,r])=>{const k=rk(r),d=r.damage||{},go=`App.goReq('${id}')`;
-    if(k==='repair'&&(r.status||'open')==='open'&&r.source!=='landlord')A.push({i:'🔧',t:'New repair: '+(r.cat||'Repair'),s:who(r)+(r.text?' — '+r.text.slice(0,60):''),a:go,act:1,ts:tsOf(r.created)});
+    if(reopenedR(r)){const lu=r.updates.slice(-1)[0];A.push({i:'🔧',t:'Still not fixed: '+(r.cat||'Repair'),s:who(r)+(lu.note?' — '+lu.note.slice(0,60):''),a:go,act:1,ts:tsOf(lu.at)})}
+    if(k==='repair'&&r.confirmed)A.push({i:'👍',t:'Repair confirmed fixed: '+(r.cat||'Repair'),s:who(r),a:go,ts:tsOf(r.confirmed)});
+    if(k==='repair'&&(r.status||'open')==='open'&&r.source!=='landlord'&&!reopenedR(r))A.push({i:'🔧',t:'New repair: '+(r.cat||'Repair'),s:who(r)+(r.text?' — '+r.text.slice(0,60):''),a:go,act:1,ts:tsOf(r.created)});
     if(k==='notice'&&r.status==='sent')A.push({i:'🚪',t:'Notice to move out on '+dLabel(r.moveDate),s:who(r),a:go,act:1,ts:tsOf(r.created)});
     if(k==='moretime'&&r.status==='sent')A.push({i:'📅',t:`Asks to pay ${KES(r.amount)} by ${dLabel(r.payBy)}`,s:who(r)+(r.text?' — '+r.text.slice(0,50):''),a:go,act:1,ts:tsOf(r.created)});
     if(k==='question'&&r.status==='sent')A.push({i:'❓',t:'Question'+(r.about?': '+r.about:''),s:who(r)+' — '+(r.text||'').slice(0,60),a:go,act:1,ts:tsOf(r.created)});
@@ -1402,9 +1413,34 @@ function adminAlerts(){
   Object.entries(S.inspections||{}).forEach(([id,i])=>{if(i.status==='acknowledged'){const t=S.tenants[i.tenantId]||{};A.push({i:'📋',t:(i.kind==='in'?'Move-in':'Move-out')+' inspection confirmed',s:unitShort(i.unitId||t.unitId)+' · '+(t.name||'')+(i.ackText?' — '+i.ackText.slice(0,50):''),a:`App.inspect('${i.tenantId}','${i.kind}','${id}')`,ts:tsOf(i.ackAt)})}});
   Object.entries(S.payments).forEach(([id,p])=>{if(p.via==='stk'){const t=S.tenants[p.tenantId]||{};A.push({i:'📲',t:'Paid with M-Pesa prompt · '+KES(p.amount),s:unitShort(t.unitId)+' · '+(t.name||''),a:`App.payment('${id}')`,ts:tsOf(p.created)})}});
   Object.keys(S.units).forEach(u=>{const x=leakA(u,CUR);if(x){const o=occupant(u);A.push({i:'💧',t:'High water use in '+unitShort(u),s:`${fmtN(x.used)} units this month, about ${fmtN(x.avg)} usually`+(o?' · '+o[1].name:''),a:`App.readings('${CUR}')`,ts:tsOf((S.readings[u+'_'+CUR]||{}).date)})}});
+  REW.forEach(w=>{const t=S.tenants[w.tid];if(!t)return;A.push({i:'🎁',t:w.kind==='streak'?`${firstName(t)} earned the on-time reward · ${w.months} months`:`${firstName(t)} referred ${String(w.friendName||'').split(' ')[0]} · reward`,s:unitShort(t.unitId)+' · '+KES(w.amount)+' off their rent',a:`App.giveReward('${w.key}')`,act:1,ts:Date.now()})});
   const now=Date.now();
   return A.filter(a=>a.act||(a.ts>seen&&now-a.ts<14*864e5)).sort((x,y)=>(y.act||0)-(x.act||0)||(y.ts||0)-(x.ts||0));
 }
+let REW=[],REWt=0;
+async function loadRewards(force){if(!SRV)return;if(!force&&Date.now()-REWt<60000)return;REWt=Date.now();try{const r=await fetch('/api/rewards',{cache:'no-store'});if(r.ok){const j=await r.json();if(JSON.stringify(j)!==JSON.stringify(REW)){REW=Array.isArray(j)?j:[];render()}}}catch(e){}}
+function giveReward(key){const w=REW.find(x=>x.key===key);if(!w)return;const t=S.tenants[w.tid]||{};
+  const why=w.kind==='streak'?`paying on time ${w.months} months in a row`:`referring ${w.friendName}, who has moved in`;
+  modal(`<h3>Give ${esc(firstName(t))} money off their rent?</h3><p class="small muted" style="margin:0">For ${esc(why)}. It shows on their bill as a reward.</p>
+  <label>Amount (KES)</label><input id="rw_amt" inputmode="numeric" value="${esc(w.amount)}">
+  <div class="foot"><button class="btn" onclick="App.skipReward('${key}')">Don’t give</button><button class="btn" onclick="App.close()">Not now</button><button class="btn p" onclick="App.rewardSave('${key}')">Give reward</button></div>`)}
+async function rewardSave(key){const w=REW.find(x=>x.key===key);if(!w)return;const amt=num(v('rw_amt'));if(!(amt>0))return toast('Enter the amount');
+  const desc=w.kind==='streak'?`On-time reward: ${w.months} months paid on time`:`Referral reward: ${w.friendName} moved in`;
+  if(await put('charges',uid('rw'),{tenantId:w.tid,desc,amount:-amt,date:today(),auto:w.kind==='streak'?'rs':'rf',key,created:Date.now()})){
+    REW=REW.filter(x=>x.key!==key);loadRewards(true);
+    tell(w.tid,w.kind==='streak'?`Well done! You paid your rent on time ${w.months} months in a row.\nI have taken ${KES(amt)} off your rent.`:`Thank you for referring ${String(w.friendName||'').split(' ')[0]} to us!\nI have taken ${KES(amt)} off your rent.`,'/bills','See it in the rent app')}}
+async function skipReward(key){await putSettings({rewardSkip:[...(S.settings.rewardSkip||[]),key]});REW=REW.filter(x=>x.key!==key);close();render()}
+function saveRewards(){putSettings({streakReward:Math.max(0,num(v('rw_s'))),streakMonths:Math.max(0,Math.round(num(v('rw_n')))),referReward:Math.max(0,num(v('rw_r')))})}
+function welcomeEdit(){const w=S.settings.welcome||{};
+  modal(`<div class="row between"><h3>Welcome page for tenants</h3><button class="iconbtn" onclick="App.close()">×</button></div>
+  <p class="small muted" style="margin:0 0 6px">Tenants see this page in their app, with how to pay, rent day, Wi-Fi and your contacts added for you. New tenants see it on their Home for their first month.</p>
+  <label>Welcome message</label><textarea id="wl_msg" rows="3" placeholder="e.g. Karibu! We hope you enjoy living here.">${esc(w.msg||'')}</textarea>
+  <label>House rules (one per line)</label><textarea id="wl_rules" rows="5" placeholder="e.g. Gate closes at 10pm">${esc(w.rules||'')}</textarea>
+  <label>Garbage collection</label><input id="wl_garb" value="${esc(w.garbage||'')}" placeholder="e.g. Tuesday mornings, bags at the gate by 7am">
+  <label>Emergency numbers (one per line)</label><textarea id="wl_em" rows="4" placeholder="e.g. Police 999">${esc(w.emergency||'')}</textarea>
+  <div class="foot"><button class="btn" onclick="App.close()">Cancel</button><button class="btn p" onclick="App.welcomeSave()">Save</button></div>`)}
+async function welcomeSave(){const g=id=>(document.getElementById(id)||{}).value||'';await putSettings({welcome:{msg:g('wl_msg').trim(),rules:g('wl_rules').trim(),garbage:g('wl_garb').trim(),emergency:g('wl_em').trim()}});close()}
+async function rdPhoto(i,k,files){const ids=await uploadPics(files);if(!ids.length)return;RD.rows[i][k+'Photo']=ids[0];const e=document.getElementById('rd_'+k+'ph_'+i);if(e)e.textContent='✓ Photo';toast('Meter photo added: tap Save to keep it')}
 async function seenAll(){const obj={...S.settings,alertsSeen:Date.now()};try{if(mode==='cloud')await db.doc('meta/settings').set(obj);else{S.settings=obj;saveLocal();schedule()}}catch(e){toast('Could not save')}}
 function monthTasks(M){
   const T=tenantsSorted(),U=Object.keys(S.units),todo=[];let owe=0,nOwe=0;
@@ -1498,7 +1534,7 @@ function dmgBox(id,d){
 function reqCard(id,r){
   const t=S.tenants[r.tenantId]||{},k=rk(r),d=r.damage||{};
   const SL={repair:{open:['Open','partial'],progress:['In progress','info'],fixed:['Fixed','']},notice:{sent:['New','partial'],accepted:['Date agreed',''],changed:['Waiting for tenant','info'],withdrawn:['Withdrawn','grey'],done:['Moved out','grey']},moretime:{sent:['New','partial'],approved:['Approved',''],declined:['Declined','grey']},question:{sent:['New','partial'],answered:['Answered','']}}[k]||{};
-  const s=r.status||(k==='repair'?'open':'sent'),[sl,sc]=SL[s]||[s,'grey'];
+  const s=r.status||(k==='repair'?'open':'sent'),[sl,sc]=reopenedR(r)?['Reopened','partial']:(SL[s]||[s,'grey']);
   let h=`<div class="smsrow" id="rq-${id}"><div class="row between"><b>${esc(unitShort(r.unitId||t.unitId))} · ${esc(t.name||'')}</b><span class="pill ${sc}">${esc(sl)}</span></div>
   <div class="small muted" style="margin:2px 0 6px">${RQK[k]||'Request'}${k==='repair'?' · '+esc(r.cat||''):''}${r.source==='landlord'?' · found by you':''} · ${dLabel(r.date)}</div>`;
   if(k==='notice')h+=`<div class="kv" style="margin-bottom:6px"><span>Moving out</span><span>${dLabel(r.moveDate)}</span>${s==='changed'?`<span>You suggested</span><span>${dLabel(r.proposedDate)}</span>`:''}${r.inspection?`<span>Inspection</span><span>${dLabel(r.inspection)}${r.inspectionTime?' at '+esc(r.inspectionTime):''}</span>`:''}${r.reason?`<span>Reason</span><span>${esc(r.reason)}</span>`:''}<span>Refund to</span><span>${esc(tshow(r.refundPhone))}</span><span>Deposit held</span><span>${KES(t.deposit)}</span></div>`;
@@ -1669,7 +1705,7 @@ function restoreZip(input){const f=input.files[0];input.value='';if(!f)return;
   $('#rzOk').onclick=async()=>{$('#rzOk').disabled=true;try{const r=await fetch('/api/restore',{method:'POST',headers:{'X-App':'1','Content-Type':'application/zip'},body:f});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Restore failed');close();toast('Backup restored');setTimeout(()=>location.reload(),900)}catch(e){close();toast(e.message)}};
 }
 
-window.App={cameras,camSet,camAdd,camDel,camSave,reminded,inAllGood,inNudge,seenAll,reqFilter,goReq,whoPays,wpWho,wpSave,dmgForce,dmgCancel,dmgReply,dmgNudge,ntAccept,ntSuggest,ntInspect,ntMoveOut,mtAnswer,qAnswer,damageForm,damageSave,inspect,inSet,inPic,inDelPic,inAddRoom,inSave,refundSent,restoreZip,notices,noticeForm,noticeSave,noticeDel,repairs,rqSet,rqNote,rqCost,agreement,dlAgreement,agrEdit,agrSave,agrDefault:()=>AGR_DEFAULT,goTax:M=>{expMonth=M;location.hash='expenses'},docAdd,docOpen,docSave,docDel,payTax,lateFees,applyLate,moveOut,moSet,moAdd,moCalc,saveMoveOut,moView,moShot:id=>shot(moOps(id)),expSms,readExpSms,xsSet,saveExpSms,expForm,saveExp,delExp,exportExpenses,shiftExpMonth:d=>{expMonth=addM(expMonth,d);render()},rcShot,blShot,rentChange,saveRentChange,rcImg,blImg,readings,rdMonth,rdCalc,saveReadings,bill,billsAll,billMonth,dlBill,dlBills,dlReceipt,close,unitForm,saveUnit,delUnit,bulkUnits,saveBulk,tenantForm,unitRent,saveTenant,delTenant,tenant,statement,remind,remindAll,payForm,savePay,delPay,payment,chargeForm,saveCharge,delCharge,smsImport,readSms,smsSet,saveSms,saveSettings,exportBalances,exportPayments,backup,restore,doRestore,
+window.App={giveReward,rewardSave,skipReward,saveRewards,welcomeEdit,welcomeSave,rdPhoto,cameras,camSet,camAdd,camDel,camSave,reminded,inAllGood,inNudge,seenAll,reqFilter,goReq,whoPays,wpWho,wpSave,dmgForce,dmgCancel,dmgReply,dmgNudge,ntAccept,ntSuggest,ntInspect,ntMoveOut,mtAnswer,qAnswer,damageForm,damageSave,inspect,inSet,inPic,inDelPic,inAddRoom,inSave,refundSent,restoreZip,notices,noticeForm,noticeSave,noticeDel,repairs,rqSet,rqNote,rqCost,agreement,dlAgreement,agrEdit,agrSave,agrDefault:()=>AGR_DEFAULT,goTax:M=>{expMonth=M;location.hash='expenses'},docAdd,docOpen,docSave,docDel,payTax,lateFees,applyLate,moveOut,moSet,moAdd,moCalc,saveMoveOut,moView,moShot:id=>shot(moOps(id)),expSms,readExpSms,xsSet,saveExpSms,expForm,saveExp,delExp,exportExpenses,shiftExpMonth:d=>{expMonth=addM(expMonth,d);render()},rcShot,blShot,rentChange,saveRentChange,rcImg,blImg,readings,rdMonth,rdCalc,saveReadings,bill,billsAll,billMonth,dlBill,dlBills,dlReceipt,close,unitForm,saveUnit,delUnit,bulkUnits,saveBulk,tenantForm,unitRent,saveTenant,delTenant,tenant,statement,remind,remindAll,payForm,savePay,delPay,payment,chargeForm,saveCharge,delCharge,smsImport,readSms,smsSet,saveSms,saveSettings,exportBalances,exportPayments,backup,restore,doRestore,
   copyLast:()=>copy(LAST),search:s=>{q=s;const pos=$('#q').selectionStart;render();const e=$('#q');e.focus();e.setSelectionRange(pos,pos)},
   shiftMonth:d=>{month=addM(month,d);render()},shiftPayMonth:d=>{payMonth=addM(payMonth,d);render()}};
 init();

@@ -21,6 +21,12 @@ Landlord app at `/admin`; tenants log in at `/` with their phone number and PIN.
 - **Water and electricity use:** the Bills page compares each month with the month before and with the building average (shown only when 3 or more houses have readings), with a tip when use jumps.
 - **Wi-Fi login:** add each tenant's hotspot username and password in their details, and the network name in More → Business details. Tenants see them on their Me page with copy buttons, plus a *Wi-Fi login* shortcut.
 - **Rent day in the calendar:** the Pay page adds a monthly *Rent due* event to the tenant's phone calendar (Google Calendar, or a calendar file for iPhone and others) with reminders 2 days before and on the day.
+- **Still not fixed:** when you mark a repair fixed, the tenant is asked *Is it working now?* They confirm it, or tap *Still not fixed* with a reason, which reopens it for you (in the app and on WhatsApp).
+- **Welcome page:** More → *Welcome page for tenants* for your message, house rules, garbage day and emergency numbers. Tenants see it with how to pay, rent day, Wi-Fi and your contacts; new tenants get it on Home for their first month.
+- **On-time streak:** tenants see how many months in a row they paid by the due date (plus grace days, or the date you agreed). Bills you enter after the due date don't count against them.
+- **Refer a friend:** when a house is free, tenants can share it on WhatsApp with your number and their name. Pick *Referred by* in the new tenant's details.
+- **Rewards (optional):** More → *Rewards for tenants*: an amount after so many months on time, and for a referral. When one is earned you get an alert; one tap takes it off the tenant's rent and tells them.
+- **Meter photos:** tap 📷 beside a reading to attach a photo of the meter; tenants see it on that month's bill.
 - **Camera links:** People → 📹 Cameras. Paste the link to each camera's live video (your DVR's web address, an RTSP link for the VLC app, or a share link from the camera's app) and tick the ones tenants may open. Tenants get a *Compound cameras* button on Home. The app only shows the links; the video never passes through it. Tenants can see the link itself, so if it holds a DVR login, use a view-only user for those cameras.
 - **Backup:** More → Backup downloads one file with all records, PINs, photos and documents; *Restore from backup* puts it back (the replaced records are kept in `RENT_DATA/backup/`).
 

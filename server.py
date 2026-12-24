@@ -234,6 +234,12 @@ main>.card:nth-of-type(2){animation-delay:.06s}main>.card:nth-of-type(3){animati
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
 .chip{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:8px 13px;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer}
 .chip.on{border-color:var(--pri);background:var(--soft);color:var(--pri)}
+.streak{display:flex;align-items:center;gap:12px}.flame{font-size:30px;line-height:1}
+.dots{display:flex;gap:6px;margin-top:12px}.dots i{flex:1;height:8px;border-radius:99px;background:var(--line)}.dots i.on{background:var(--pri)}
+.fixq{margin-top:12px;padding:12px;border-radius:14px;background:var(--soft)}
+.rules{margin:0;padding-left:22px;display:grid;gap:6px}
+.meters{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.meters a{display:block;text-decoration:none;color:var(--ink);font-size:13px;font-weight:700}
+.meters img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;display:block;margin-bottom:4px;background:var(--line)}
 .usenote{font-size:13.5px;color:var(--mute);margin:8px 0 6px;display:grid;gap:3px}.usenote b{color:var(--ink)}
 .wfrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.h+.wfrow{border-top:0;padding-top:2px}
 .wfv{font-weight:800;font-size:17px;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
@@ -392,6 +398,7 @@ def describe(r):
     if a=='e' or low.startswith('electric'):return name,detail,'bolt','warn'
     if a=='g' or 'garbage' in low:return name,detail,'bin','ok'
     if a=='p' or 'late' in low:return name,detail,'clock','bad'
+    if a in('rs','rf'):return name,detail,'check','ok'
     return name,detail,'receipt','grey'
 def pay_desc(r):
     p=DB['payments'].get(r.get('id'),{});return ' · '.join(x for x in[('Receipt '+rno(p)) if p.get('rno') else '',p.get('method') or '',dl(r['date'])] if x)
@@ -472,7 +479,7 @@ def usage_note(uid,ms,k):
     have=[(m,v) for m,v in ((m,used(reading(uid,m),k)) for m in ms) if v is not None]
     if not have:return ''
     m,v=have[-1];prev=have[-2][1] if len(have)>1 else None;avg=bldg_avg(m,k)
-    s='<b>'+ml(m).split()[0]+': '+unitsf(v)+' unit'+('' if v==1 else 's')+'</b>'
+    s='<b>'+ml(m).split()[0]+': '+unitsf(v)+' unit'+('' if v==1 else 's')+'</b>'+(' · <a href="/bill/'+m+'">meter photo</a>' if reading(uid,m).get(k+'Photo') else '')
     if prev is not None:
         d=v-prev;s+=' · '+('same as the month before' if abs(d)<0.5 else unitsf(abs(d))+(' more' if d>0 else ' fewer')+' than the month before')
     out=[s]
@@ -523,6 +530,9 @@ def t_bill(tid,m):
     if s.get('payName') or s.get('payNo'):x+='<hr><div class="c sm">PAY VIA</div><div class="c b">'+E(s.get('payName'))+'</div><div class="c b xl">'+E(s.get('payNo'))+'</div>'
     x+='<hr><div class="c sm">Thank you.</div></div>'
     x+='<div class="btns noprint" style="max-width:380px;margin:0 auto 12px"><button class="btn" type="button" onclick="print()">'+ico('print',18)+'Print / save</button><a class="btn ghost" href="/req/question?about='+quote(ml(m)+' bill')+'">Question this bill</a></div>'
+    rd=reading(t.get('unitId'),m);P=[(k,lab) for k,lab in(('w','Water meter'),('e','Electricity meter')) if rd.get(k+'Photo')]
+    if P:x+=card(ico('camera')+'Meter photos','<div class="sub">Taken when your meters were read for this bill.</div><div class="meters">'+''.join(
+        '<a href="/t/file/'+E(rd[k+'Photo'])+'"><img src="/t/file/'+E(rd[k+'Photo'])+'" alt="'+lab+' photo" loading="lazy"><span>'+lab+(': '+E(rd.get(k+'Prev'))+' → '+E(rd.get(k+'Cur')) if rd.get(k+'Cur') not in(None,'') else '')+'</span></a>' for k,lab in P)+'</div>','noprint')
     return tpage(tid,'bills',E(ml(m))+' bill','<div style="padding-top:20px">'+x+'</div>',back='/bills')
 def t_receipt(tid,pid):
     t=DB['tenants'][tid];p=DB['payments'][pid];s=ST();amt=num(p.get('amount'));L=ledger(tid)
@@ -596,11 +606,14 @@ RS={'repair':{'open':('Received','warn'),'progress':('In progress','info'),'fixe
     'notice':{'sent':('Sent','warn'),'accepted':('Date agreed','ok'),'changed':('New date suggested','info'),'withdrawn':('Withdrawn','grey'),'done':('Moved out','ok')},
     'moretime':{'sent':('Waiting for reply','warn'),'approved':('Approved','ok'),'declined':('Declined','bad')},
     'question':{'sent':('Waiting for reply','warn'),'answered':('Answered','ok')}}
-UPD={'open':'Reported','progress':'In progress','fixed':'Fixed','charge':'Charge to you','waived':'Charge cancelled','ack':'You acknowledged the charge',
+UPD={'open':'Reported','progress':'In progress','fixed':'Fixed','confirmed':'You confirmed it is fixed','reopened':'You said it is still not fixed','charge':'Charge to you','waived':'Charge cancelled','ack':'You acknowledged the charge',
      'question':'You questioned the charge','reply':'Landlord replied','sent':'Sent','accepted':'Move-out date agreed','changed':'New move-out date suggested',
      'inspection':'Inspection booked','withdrawn':'Notice withdrawn','done':'Moved out','approved':'Approved','declined':'Declined','answered':'Answered','charged':'Added to your bill'}
+def reopened(r):
+    lu=(r.get('updates') or [{}])[-1];return rkind(r)=='repair' and (r.get('status') or 'open')=='open' and lu.get('by')=='tenant' and lu.get('status')=='reopened'
 def rstatus(r):
     k=rkind(r);st=r.get('status') or ('open' if k=='repair' else 'sent')
+    if reopened(r):return ('Reopened','warn')
     return RS.get(k,RS['repair']).get(st,(st.capitalize(),'grey'))
 def alerts(tid):
     """Everything that happened on this tenant's account, newest first. act=True means they must answer."""
@@ -613,6 +626,7 @@ def alerts(tid):
         b=bill(tid,cur);add(max(epoch(cur+'-01'),epoch(reading(uid,cur).get('date'))),'bill','vio',ml(cur)+' bill is ready','Amount due '+kes(max(b['due'],0)),'/bill/'+cur)
     for c in DB['charges'].values():
         if c.get('tenantId')==tid and c.get('auto')=='p':add(epoch(c.get('date')),'clock','bad','Late fee added · '+kes(num(c.get('amount'))),'Rent was not paid in time','/bills')
+        if c.get('tenantId')==tid and c.get('auto') in('rs','rf'):add(epoch(c.get('created') or c.get('date')),'check','ok','Reward: '+kes(-num(c.get('amount')))+' off your rent',c.get('desc') or '','/bills')
     for rid,r in reqs(tid):
         k=rkind(r);icon=KINDS.get(k,KINDS['repair'])[0];d=r.get('damage') or {}
         for u in r.get('updates',[])[1:]:
@@ -694,6 +708,113 @@ def wifi_card(t):
     rows=(row('Network',net,False) if net else '')+(row('Username',w[0],True) if w[0] else '')+(row('Password',w[1],True) if w[1] else '')
     btn=('<a class="btn ghost full" style="margin-top:12px" href="'+E(login)+'">'+ico('wifi',18)+'Open the Wi-Fi login page</a>') if re.match(r'https?://\S+$',login) else ''
     return '<section class="card" id="wifi"><div class="h">'+ico('wifi')+'Your Wi-Fi</div>'+rows+btn+'</section>'
+# ---- on-time streak, rewards, vacant houses, welcome page ----
+def known_on(r,uid):
+    """Meter and garbage charges are dated the 1st but only exist once the readings are saved."""
+    if r.get('auto') in('w','e','g') and uid:
+        d=str(reading(uid,r['date'][:7]).get('date') or '')[:10]
+        if d>r['date']:return d
+    return r['date']
+def paid_by(L,day,uid=None):
+    """Everything charged (and known about) by that day was paid by that day."""
+    return sum(r['dr'] for r in L if r['dr'] and known_on(r,uid)<=day)-sum(r['cr'] for r in L if r['date']<=day)<=0.5
+def agreed(tid,m):return next((r for _,r in reqs(tid,'moretime') if r.get('status')=='approved' and r.get('month')==m),None)
+def streak(tid,L=None):
+    """Months in a row paid in full by the due date (plus grace days, or the date agreed for more time). Returns (count, first month of the run)."""
+    t=DB['tenants'][tid];mi=(t.get('moveIn') or '')[:7]
+    if not mi or t.get('moveOut'):return 0,None
+    L=ledger(tid) if L is None else L;cur=today().strftime('%Y-%m');m=cur;n=0;start=None;g=datetime.timedelta(days=grace())
+    while m>=mi:
+        dd=datetime.date.fromisoformat(due_date(t,m))
+        if m==mi and pdate(t.get('moveIn')) and pdate(t['moveIn'])>dd:dd=pdate(t['moveIn'])
+        cut=dd+g;pr=agreed(tid,m);pb=pdate(pr.get('payBy')) if pr else None
+        if pb and pb>cut:cut=pb
+        if cut>=today():
+            if paid_by(L,str(today()),t.get('unitId')):n+=1;start=m
+        elif paid_by(L,str(cut),t.get('unitId')):n+=1;start=m
+        else:break
+        m=prevm(m)
+    return n,start
+def rewards_given():
+    s=ST();return {c.get('key') for c in DB['charges'].values() if c.get('auto') in('rs','rf') and c.get('key')}|set(s.get('rewardSkip') or [])
+def rewards_due():
+    """Rewards the tenants have earned that the landlord has not given (or skipped) yet."""
+    s=ST();out=[];done=rewards_given();N=int(num(s.get('streakMonths')));A=num(s.get('streakReward'));R=num(s.get('referReward'))
+    for tid,t in DB['tenants'].items():
+        if t.get('moveOut'):continue
+        if N>0 and A>0:
+            n,start=streak(tid)
+            for k in range(N,n+1,N):
+                key='rs:%s:%s:%d'%(tid,start,k)
+                if key not in done:out.append(dict(kind='streak',tid=tid,months=k,amount=A,key=key))
+        rid=t.get('referredBy');mi=pdate(t.get('moveIn'))
+        if R>0 and rid and rid!=tid and rid in DB['tenants'] and not DB['tenants'][rid].get('moveOut') and mi and mi<=today():
+            key='rf:'+tid
+            if key not in done:out.append(dict(kind='refer',tid=rid,friend=tid,friendName=t.get('name') or '',amount=R,key=key))
+    return out
+def streak_card(tid,t):
+    if t.get('moveOut'):return ''
+    s=ST();N=int(num(s.get('streakMonths')));A=num(s.get('streakReward'));n,start=streak(tid);rw=N>0 and A>0
+    if n<1 and not rw:return ''
+    h='<div class="streak"><span class="flame" aria-hidden="true">'+('🔥' if n else '⭐')+'</span><div><b>'+('%d month%s paid on time'%(n,'' if n==1 else 's') if n else 'Start your on-time streak')+'</b><div class="sub">'+('in a row' if n else 'Pay by the due date every month')+'</div></div></div>'
+    if rw:
+        earned=n>0 and n%N==0;k=N if earned else n%N;left=N-k
+        h+='<div class="dots" aria-hidden="true">'+''.join('<i class="on"></i>' if i<k else '<i></i>' for i in range(N))+'</div>'
+        if earned:msg='You earned '+kes(A)+' off your rent'+(': it is on your bill.' if 'rs:%s:%s:%d'%(tid,start,n) in rewards_given() else '! Your landlord will add it to your bill.')
+        else:msg='%d more month%s on time earns you %s off your rent.'%(left,'' if left==1 else 's',kes(A))
+        h+='<div class="sub" style="margin-top:8px">'+msg+'</div>'
+    return card(ico('check')+'On-time streak',h,'streakc')
+def vacant_units():
+    d=str(today());occ={t.get('unitId') for t in DB['tenants'].values() if t.get('unitId') and (not t.get('moveOut') or t['moveOut']>d)}
+    return sorted([(u,x) for u,x in DB['units'].items() if u not in occ],key=lambda z:str(z[1].get('label','')))
+def refer_card(tid,t):
+    if t.get('moveOut'):return ''
+    V=vacant_units()
+    if not V:return ''
+    s=ST();R=num(s.get('referReward'));ph=msisdn(s.get('phone'));first=(t.get('name') or '').split()[0] if t.get('name') else ''
+    houses=', '.join('House '+str(x.get('label') or '?') for _,x in V[:3]);rents={num(x.get('rent')) for _,x in V[:3] if num(x.get('rent'))}
+    msg=('Hi! There is a house free at '+(s.get('name') or 'our place')+(', '+s['address'] if s.get('address') else '')+': '+houses
+         +(' ('+kes(min(rents))+' a month)' if len(rents)==1 else '')+'.\n'+('Call or WhatsApp the landlord on '+tel_show(ph)+'.\n' if ph else '')
+         +('Say '+first+' from House '+unit_label(t)+' sent you.' if first else ''))
+    body=('<div style="font-weight:800">'+E(houses)+(' is' if len(V[:3])==1 else ' are')+' free</div><div class="sub" style="margin:4px 0 12px">Know someone looking for a house? Share it with them'
+          +(': you get '+kes(R)+' off your rent when they move in.' if R>0 else '.')+'</div>'
+          '<a class="btn wa full" href="https://wa.me/?text='+quote(msg)+'" target="_blank" rel="noopener">'+ico('chat',18)+'Share on WhatsApp</a>')
+    return card(ico('home')+'Refer a friend',body)
+def welcome_card(t):
+    mi=pdate(t.get('moveIn'))
+    if t.get('moveOut') or not mi or (today()-mi).days>30:return ''
+    return card(ico('home')+'Welcome to '+E(ST().get('name') or 'your new home'),'<div class="sub" style="margin-bottom:12px">Paying rent, Wi-Fi, garbage day, house rules and emergency numbers, all in one place.</div><a class="btn ghost full" href="/welcome">Open the welcome page</a>')
+PHONE_RE=re.compile(r'(\+?\d[\d\s-]{1,14}\d)')
+def em_line(x):
+    m=PHONE_RE.search(x)
+    if not m:return '<div class="li"><span class="ic grey">'+ico('phone',20)+'</span><div class="grow">'+E(x)+'</div></div>'
+    num_=re.sub(r'[\s-]','',m[1]);label=(x[:m.start()]+x[m.end():]).strip(' :-–—,') or 'Call'
+    return '<a class="li" href="tel:'+E(num_)+'"><span class="ic bad">'+ico('phone',20)+'</span><div class="grow"><div>'+E(label)+'</div><div class="sub">'+E(m[1])+'</div></div><span class="chev">'+ico('chev',18)+'</span></a>'
+def contact_html(t):
+    s=ST();ph=p9(s.get('phone'));ll=s.get('landlord') or s.get('collector') or s.get('name') or 'Landlord';unit=unit_label(t)
+    h='<div style="font-weight:800">'+E(ll)+'</div>'
+    if len(ph)==9:h+=('<div class="sub" style="margin-bottom:10px">'+E(s.get('phone'))+'</div><div class="btns"><a class="btn ghost" href="tel:+254'+ph+'">'+ico('phone',18)+'Call</a>'
+                      '<a class="btn wa" href="https://wa.me/254'+ph+'?text='+quote('Hello,\nThis is '+(t.get('name') or '')+(' from House '+unit if unit else '')+'.\n')+'">'+ico('chat',18)+'WhatsApp</a></div>')
+    return h
+def t_welcome(tid):
+    t=DB['tenants'][tid];s=ST();w=s.get('welcome') or {};cur=today().strftime('%Y-%m')
+    msg=(w.get('msg') or '').strip()
+    body=card('','<div style="font-size:20px;font-weight:800">Welcome to '+E(s.get('name') or 'your new home')+' 👋</div><div style="margin-top:6px"'+('>'+E(msg).replace('\n','<br>') if msg else ' class="sub">Everything you need about living here, in one place.')+'</div>')
+    label,no,extra=pay_label(t)
+    kv=[('Rent',kes(rent_for(t,cur))+' a month'),('Due','On the '+ordinal(due_day(t))+' of every month')]+([(label,no)] if no else [])
+    body+=card(ico('wallet')+'Paying rent','<div class="kv">'+''.join('<span>'+E(a)+'</span><span>'+E(b)+'</span>' for a,b in kv)+'</div>'
+               +('<div class="sub" style="margin-top:8px">Or pay with an M-Pesa prompt right here in the app.</div>' if mp_on() else '')
+               +'<a class="btn ghost full" href="/pay" style="margin-top:12px">'+ico('wallet',18)+'Go to Pay</a>')
+    if wifi_of(t):body+=card(ico('wifi')+'Wi-Fi','<a class="btn ghost full" href="/me#wifi">'+ico('wifi',18)+'See your Wi-Fi login</a>')
+    elif (s.get('wifiName') or '').strip():body+=card(ico('wifi')+'Wi-Fi','<div>Network: <b>'+E(s['wifiName'])+'</b></div><div class="sub">Ask your landlord for the login.</div>')
+    if (w.get('garbage') or '').strip():body+=card(ico('bin')+'Garbage collection','<div>'+E(w['garbage']).replace('\n','<br>')+'</div>')
+    rules=[x.strip().lstrip('-•*').strip() for x in (w.get('rules') or '').split('\n') if x.strip()]
+    if rules:body+=card(ico('clipboard')+'House rules','<ol class="rules">'+''.join('<li>'+E(x)+'</li>' for x in rules)+'</ol>')
+    em=[x.strip() for x in (w.get('emergency') or '').split('\n') if x.strip()]
+    if em:body+=card(ico('alert')+'Emergency numbers',''.join(em_line(x) for x in em))
+    body+=card(ico('user')+'Your landlord',contact_html(t))
+    body+=card(ico('help')+'Need something?',tiles([('wrench','Report a repair','/req/repair'),('help','Ask a question','/req/question')]))
+    return tpage(tid,'me','Welcome',body,back='/me')
 def hero_card(tid,t,b,cur,pay=True):
     s=ST();due=b['due'];total=b['total'];paid=b['paid'];dd=due_date(t,cur);days=(datetime.date.fromisoformat(dd)-today()).days;pr=promise(tid,cur)
     if due>0:
@@ -732,8 +853,10 @@ def t_home(tid):
     body=hero_card(tid,t,b,cur)
     A=alerts(tid);seen=SEEN.get(tid,0);acts=[a for a in A if a['act']]
     if acts:body+=card(ico('alert')+'Needs your answer',''.join(line(a['icon'],a['tone'],a['title'],a['sub'],'',a['href']) for a in acts),'act')
+    body+=welcome_card(t)+streak_card(tid,t)
     for n in active_notices()[:2]:
         body+=card(ico('megaphone')+E(n.get('title')),'<div>'+E(n.get('body')).replace('\n','<br>')+'</div><div class="sub" style="margin-top:8px">'+dl(n.get('date'))+'</div>','notice')
+    body+=refer_card(tid,t)
     news=[a for a in A if not a['act']][:6]
     if news:body+=card(ico('bell')+'New for you',''.join(alert_line(a,seen) for a in news))
     ph=p9(s.get('phone'));nt=live_notice(tid)
@@ -831,6 +954,13 @@ def req_card(rid,r):
     if ph:h+='<div class="photos">'+''.join('<a href="/t/file/'+E(p)+'"><img src="/t/file/'+E(p)+'" alt="Photo"></a>' for p in ph)+'</div>'
     d=r.get('damage') or {}
     if d.get('payer') in('tenant','split') and d.get('status'):h+=damage_block(rid,r,d)
+    if k=='repair' and r.get('status')=='fixed' and not r.get('confirmed'):
+        fx=[u for u in r.get('updates') or [] if u.get('status')=='fixed'];fat=epoch(fx[-1].get('at')) if fx else 0
+        if not fat or time.time()-fat<45*86400:
+            h+=('<form data-post="/t/act" class="fixq"><input type="hidden" name="what" value="repair"><input type="hidden" name="id" value="'+E(rid)+'">'
+                '<div style="font-weight:800;margin-bottom:8px">Is it working now?</div><button class="btn full" name="action" value="ok">'+ico('check',18)+'Yes, it’s fixed</button>'
+                '<label class="f" for="nf_'+E(rid)+'" style="margin-top:12px">Still broken? Say what’s wrong</label><textarea id="nf_'+E(rid)+'" name="text" rows="2" maxlength="1000" placeholder="e.g. It is leaking again"></textarea>'
+                '<button class="btn ghost full" style="margin-top:8px" name="action" value="reopen">Still not fixed</button>'+wa_hint()+'</form>')
     if k=='notice' and r.get('status')=='changed':
         h+=('<form data-post="/t/act" style="margin-top:10px"><input type="hidden" name="what" value="notice"><input type="hidden" name="id" value="'+E(rid)+'">'
             '<button class="btn full" name="action" value="agree">'+ico('check',18)+'Agree to '+dl(r.get('proposedDate'))+'</button>'+wa_hint()+'</form>')
@@ -953,7 +1083,7 @@ def t_me(tid):
     dd=due_day(t);pen=num(s.get('penaltyAmt'))
     kv=[('Moved in',dl(t.get('moveIn'))),('Rent',kes(rent_for(t,cur))+' a month'),('Rent due','On the '+ordinal(dd)+' of every month'),('Notice to leave',s.get('notice') or 'One (1) month, in writing')]
     if pen:kv.append(('Late fee',kes(pen)+' if unpaid %d days after the due date'%grace()))
-    ten='<div class="kv">'+''.join('<span>'+E(k)+'</span><span>'+E(v)+'</span>' for k,v in kv)+'</div>'+('' if t.get('moveOut') else '<a class="btn ghost full" style="margin-top:12px" href="/pay#cal">'+ico('calendar',18)+'Add rent day to my calendar</a>')
+    ten='<div class="kv">'+''.join('<span>'+E(k)+'</span><span>'+E(v)+'</span>' for k,v in kv)+'</div>'+('' if t.get('moveOut') else '<a class="btn ghost full" style="margin-top:12px" href="/pay#cal">'+ico('calendar',18)+'Add rent day to my calendar</a><a class="btn ghost full" style="margin-top:8px" href="/welcome">'+ico('home',18)+'House info and rules</a>')
     dep=num(t.get('deposit'));held=[r for _,r in reqs(tid) if (r.get('damage') or {}).get('via')=='deposit' and r['damage'].get('status') in('acknowledged','charged') and not r['damage'].get('applied')]
     dh='<div class="big" style="font-size:26px">'+kes(dep)+'</div><div class="sub">Refunded when you move out, less any unpaid rent, bills or damage.</div>'
     if held:dh+='<div class="sub" style="margin-top:8px;font-weight:700">To be taken from it:</div>'+''.join(line('alert','warn',r['damage'].get('reason') or r.get('cat') or 'Repair','',kes(num(r['damage'].get('share')))) for r in held)
@@ -1009,6 +1139,9 @@ def tenant_files(tid):
     t=DB['tenants'].get(tid,{});F={d.get('asset') for d in t.get('docs',[]) if d.get('asset')}
     for r in DB['requests'].values():
         if r.get('tenantId')==tid:F|={x for x in [r.get('photo')]+list(r.get('photos') or []) if x}
+    mi=(t.get('moveIn') or '9')[:7];mo=(t.get('moveOut') or '9999')[:7]
+    for rd in DB['readings'].values():
+        if t.get('unitId') and rd.get('unitId')==t.get('unitId') and mi<=str(rd.get('month') or '')<=mo:F|={rd.get('wPhoto'),rd.get('ePhoto')}-{None,''}
     for i in DB['inspections'].values():
         if i.get('tenantId')==tid and i.get('status') in('sent','acknowledged','questioned'):
             for it in i.get('items',[]):F|=set(it.get('photos') or [])
@@ -1026,6 +1159,8 @@ def keep_answers(c,i,new):
             new['updates']=sorted((new.get('updates') or [])+extra,key=lambda u:epoch(u.get('at')))
             last=extra[-1]
             if rkind(old)=='notice' and last.get('status') in('accepted','withdrawn'):new['status']=old.get('status');new['moveDate']=old.get('moveDate')
+            if rkind(old)=='repair' and last.get('status')=='reopened':new['status']=old.get('status');new.pop('confirmed',None)
+            if rkind(old)=='repair' and last.get('status')=='confirmed':new['confirmed']=old.get('confirmed')
     elif c=='inspections':
         if old.get('status') in('acknowledged','questioned') and new.get('status')=='sent' and old.get('sentAt')==new.get('sentAt'):
             for k_ in('status','ackAt','ackText','question','qAt'):
@@ -1244,7 +1379,7 @@ class H(BaseHTTPRequestHandler):
                 return s.js({'st':e.get('st'),'msg':e.get('msg',''),'amount':e.get('amount'),'receipt':'/receipt/'+e['pid'] if pay else '','rno':rno(pay) if pay else ''})
             if p=='/logout':
                 return s.go('/','sid=; Path=/; Max-Age=0')
-            if p in('/pay','/bills','/receipts','/repairs','/requests','/me','/statement','/cameras','/calendar.ics') or re.match(r'/(bill|receipt|t/file|req|inspection)/',p):
+            if p in('/pay','/bills','/receipts','/repairs','/requests','/me','/statement','/cameras','/calendar.ics','/welcome') or re.match(r'/(bill|receipt|t/file|req|inspection)/',p):
                 if not tenant:return s.go('/?next='+quote(s.path,safe=''))
                 q=parse_qs(s.path.split('?',1)[1]) if '?' in s.path else {}
                 if p=='/pay':return s.send(t_pay(u))
@@ -1254,6 +1389,7 @@ class H(BaseHTTPRequestHandler):
                 if p=='/requests':return s.send(t_requests(u,(q.get('sent') or [''])[0],(q.get('wa') or [''])[0]=='1'))
                 if p=='/me':return s.send(t_me(u))
                 if p=='/cameras':return s.send(t_cameras(u))
+                if p=='/welcome':return s.send(t_welcome(u))
                 if p=='/calendar.ics':return s.send(rent_ics(u),type='text/calendar; charset=utf-8',hdr={'Content-Disposition':'attachment; filename="rent-day.ics"'})
                 if p=='/statement':return s.send(t_statement(u,q))
                 if p=='/req/repair':return s.send(t_req_repair(u))
@@ -1276,6 +1412,7 @@ class H(BaseHTTPRequestHandler):
             if u!='*':return s.send('Login required',401)
             if p=='/admin/pins':return s.send(pins_page())
             if p=='/api/db':return s.js(DB)
+            if p=='/api/rewards':return s.js(rewards_due())
             if p=='/api/backup.zip':
                 z=backup_zip();DB['settings']['lastBackup']=now().isoformat(timespec='seconds');commit()
                 return s.send(z,type='application/zip',hdr={'Content-Disposition':'attachment; filename="rent-backup-%s.zip"'%today()})
@@ -1369,7 +1506,7 @@ class H(BaseHTTPRequestHandler):
     def tenant_act(s,u,f):
         what=f.get('what');action=f.get('action');i=str(f.get('id') or '');text=str(f.get('text') or '').strip()[:1000]
         with LOCK:
-            at=now().isoformat(timespec='seconds');t=DB['tenants'][u]
+            at=now().isoformat(timespec='milliseconds');t=DB['tenants'][u]
             def done(msg,body,path):return s.js({'msg':msg,'reload':True,'wa':wa_link(from_tenant(t,body,path))})
             if what=='inspection':
                 ins=DB['inspections'].get(i)
@@ -1384,6 +1521,16 @@ class H(BaseHTTPRequestHandler):
                 return done('Thank you — your landlord can see your answer',('I have checked my move-out inspection report and I acknowledge it.' if kind=='move-out' else 'I have confirmed my move-in inspection report.')+('\nMy comment: '+text if text else ''),'#inspection/'+i)
             r=DB['requests'].get(i)
             if not r or r.get('tenantId')!=u:return s.js({'error':'Not found'},404)
+            if what=='repair':
+                if rkind(r)!='repair' or r.get('status')!='fixed':return s.js({'error':'This repair is not marked fixed.'},409)
+                if action=='ok':
+                    r['confirmed']=at;r.setdefault('updates',[]).append({'at':at,'status':'confirmed','note':text,'by':'tenant'});commit()
+                    return s.js({'msg':'Thank you!','reload':True})
+                if action=='reopen':
+                    if not text:return s.js({'error':'Say what is still wrong, then tap Still not fixed'},400)
+                    r['status']='open';r.pop('confirmed',None);r.setdefault('updates',[]).append({'at':at,'status':'reopened','note':text,'by':'tenant'});commit()
+                    return done('Sent — your landlord will check it again','The repair ('+(r.get('cat') or 'repair')+') is still not fixed:\n'+text,'#requests/'+i)
+                return s.js({'error':'Something went wrong — try again'},400)
             if what=='damage':
                 d=r.get('damage') or {};what_=kes(num(d.get('share')))+' ('+(r.get('cat') or 'repair')+')'
                 if d.get('status')!='awaiting':return s.js({'error':'This charge has already been answered.'},409)
