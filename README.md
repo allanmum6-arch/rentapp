@@ -15,6 +15,10 @@ Landlord app at `/admin`; tenants log in at `/` with their phone number and PIN.
 - **Notice to move out:** the tenant picks a date at least one notice period away (from the tenancy agreement). You accept it or suggest another date, book the inspection, then *Move out* fills the deposit deductions.
 - **More time to pay:** if you approve, no late fee for that month before the agreed date.
 - **Inspections:** move-in and move-out checklists, room by room, with photos. The tenant confirms the report in their app, or questions it. At move-out the tenant sees the damage found (or *No damage found*) and what comes from the deposit, and acknowledges it before leaving; *Move out* shows whether they have.
+- **Agreed stays agreed:** a repair charge or inspection report the tenant has answered can't be changed quietly. Changing a report turns it back into a draft to send again, and the version they agreed to is kept. If you change something while they are looking at it, they are asked to look again first.
+- **Move-out day:** rent is charged up to the day before the tenant leaves. A tenant who is paid up to that day owes nothing for the next rent month.
+- **Deposits:** a payment marked *Deposit* goes to *Deposit held*, never to rent. Older deposit payments that were counted as rent show an alert; one tap corrects each.
+- **Two tenants in one month:** when a house changes hands, *Meter readings* shows a row for each, and each pays for their own units.
 - **One tap, app and WhatsApp:** saving an update puts it in the tenant's app and opens WhatsApp with the message ready, with a link to that exact item. Tenants' reports and answers reach your app and open WhatsApp to you in the same way. If a phone blocks it, a WhatsApp button is shown instead. More → Business details can switch one tap off, so the message is shown first. Notices open WhatsApp to pick your tenants' group; rent reminders also show in the tenant's app.
 - **Leak alert** when a house uses at least twice its usual water.
 - **Pay in bits:** the M-Pesa prompt has amount buttons (all, half, 1,000, 500). Once a tenant is paid up, Home shows how much is put aside for next month's rent, with a *Pay ahead* button.
@@ -51,6 +55,10 @@ Environment variables:
 - Records are kept in `RENT_DATA`, outside the app folder, so new versions of the app never touch them. Daily copies go to `RENT_DATA/backup/`.
 - To change the landlord password, edit `ADMIN_PASSWORD` and restart the deployment.
 - Records, PINs and passwords are never stored in this repository.
+
+## Wrong passwords
+
+Five wrong tries lock that phone for 15 minutes. A phone that has logged in before keeps its own count, so nobody else's guesses can lock you out.
 
 ## If the log says "Address in use"
 
@@ -89,6 +97,8 @@ Getting them:
 After a restart the log says `M-Pesa prompt is on: Buy Goods till …` or what is wrong. **Tenant PINs** shows the same, plus the last prompts and their results.
 
 How payments are confirmed: the app asks Safaricom every few seconds, so it works with the app on the home network only. A confirmed prompt is saved as an M-Pesa payment with a receipt number. When you later paste the till's M-Pesa SMS, it is matched to that payment and only adds the M-Pesa code, so nothing is counted twice.
+
+If Safaricom doesn't answer in time, the tenant sees *Not confirmed yet, do not pay again*, you get an alert, and the app keeps asking for 24 hours. The payment is recorded once, whether the prompt confirms late or you paste the SMS first.
 
 Optional `MPESA_CALLBACK_URL`: a public https address for this app, e.g. a Cloudflare Tunnel hostname pointing to `http://localhost:8910` (no Cloudflare Access on it, and no words like *mpesa* or *safaricom* in it). Safaricom then sends the M-Pesa code straight away. Anything else that arrives through Cloudflare gets "Not found", so tenants still use the portal only on the house Wi-Fi.
 

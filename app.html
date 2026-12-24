@@ -182,10 +182,11 @@ function payNo(){return S.settings.payNo||''}
 function payStr(){return [payName(),payNo()].filter(Boolean).join(' ')}
 const isPaybill=()=>/pay ?bill/i.test(payName());
 /* ---------- accounting ---------- */
-let IDX={pay:{},chg:{}};
+let IDX={pay:{},chg:{},dep:{}};
+const rentPays=()=>Object.values(S.payments).filter(p=>!p.dep);   // money received that counts as rent and bills
 function buildIndex(){
-  IDX={pay:{},chg:{}};
-  Object.entries(S.payments).forEach(([id,p])=>{(IDX.pay[p.tenantId]=IDX.pay[p.tenantId]||[]).push({id,...p})});
+  IDX={pay:{},chg:{},dep:{}};
+  Object.entries(S.payments).forEach(([id,p])=>{const k=p.dep?'dep':'pay';(IDX[k][p.tenantId]=IDX[k][p.tenantId]||[]).push({id,...p})});
   Object.entries(S.charges).forEach(([id,c])=>{(IDX.chg[c.tenantId]=IDX.chg[c.tenantId]||[]).push({id,...c})});
 }
 function rentFor(t,m){const h=(t.rentHistory||[]).filter(x=>x.from<=m).sort((a,b)=>b.from.localeCompare(a.from));return h.length?num(h[0].rent):num(t.rent)}
@@ -200,19 +201,25 @@ function rentDesc(t,m){
 }
 function dueDate(t,M){return M+'-'+pad(byMoveIn()&&t?rentDay(t):Math.min(28,num(S.settings.dueDay)||5))}
 const activeIn=(t,M)=>t.moveIn&&mk(t.moveIn)<=M&&(!t.moveOut||mk(t.moveOut)>=M);
-function ledger(tid,upto){
-  const t=S.tenants[tid];if(!t||!t.moveIn)return[];
+function ledger(tid,upto,leaving){
+  const t0=S.tenants[tid];if(!t0||!t0.moveIn)return[];const t=leaving?{...t0,moveOut:leaving}:t0;
   const end=upto+'-31',rows=[];
   if(num(t.opening)&&t.moveIn<=end)rows.push({date:t.moveIn,desc:'Arrears brought in',dr:num(t.opening),o:0});
   const last=t.moveOut&&mk(t.moveOut)<upto?mk(t.moveOut):upto;
-  for(let m=mk(t.moveIn);m<=last;m=addM(m,1))rows.push({date:m===mk(t.moveIn)?t.moveIn:m+'-'+pad(rentDay(t)),desc:rentDesc(t,m),dr:rentFor(t,m),o:1});
-  (IDX.chg[tid]||[]).forEach(c=>{if(c.date<=end)rows.push({date:c.date,desc:c.desc||'Charge',dr:num(c.amount),o:2,cid:c.id})});
+  for(let m=mk(t.moveIn);m<=last;m=addM(m,1)){const first=m===mk(t.moveIn),d=first?t.moveIn:m+'-'+pad(rentDay(t));if(first||!t.moveOut||d<t.moveOut)rows.push({date:d,desc:rentDesc(t,m),dr:rentFor(t,m),o:1})}   // no rent period that starts on or after the move-out date
+  (IDX.chg[tid]||[]).forEach(c=>{if(c.date<=end)rows.push({date:c.date,desc:c.desc||'Charge',dr:num(c.amount),o:2,cid:c.id,on:givenOn(c.id,c)})});
   (IDX.pay[tid]||[]).forEach(p=>{if(p.date<=end)rows.push({date:p.date,desc:'Payment'+(p.ref?' · '+p.ref:'')+(p.method&&p.method!=='M-Pesa'?' · '+p.method:''),cr:num(p.amount),o:3,pid:p.id})});
   rows.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.o-b.o);
   let bal=0;rows.forEach(r=>{bal+=(r.dr||0)-(r.cr||0);r.bal=bal});
   return rows;
 }
-function balanceOn(tid,date){const L=ledger(tid,mk(date)).filter(r=>r.date<=date);return L.length?L[L.length-1].bal:0}
+function balanceOn(tid,date,leaving){const L=ledger(tid,mk(date),leaving).filter(r=>r.date<=date);return L.length?L[L.length-1].bal:0}
+/* what the tenant owed on a day, counting only bills they had been given by then */
+function owedOn(tid,date){return ledger(tid,mk(date)).reduce((a,r)=>a+(r.dr&&(r.on||r.date)<=date?r.dr:0)-(r.cr&&r.date<=date?r.cr:0),0)}
+function givenOn(id,c){   // meter bills are dated the 1st but reach the tenant when the readings are saved
+  if(c.on)return c.on>c.date?c.on:c.date;
+  if(['w','e','g'].includes(c.auto)){const r=S.readings[String(id).slice(2)];if(r&&r.date>c.date)return r.date}
+  return c.date}
 function balance(tid,upto){const L=ledger(tid,upto);return L.length?L[L.length-1].bal:0}
 function monthInfo(tid,M){
   const t=S.tenants[tid];
@@ -258,7 +265,7 @@ function render(){
 
 function monthNav(cur,fn){return `<div class="monthnav"><button class="iconbtn" onclick="App.${fn}(-1)">‹</button><b>${mLabel(cur)}</b><button class="iconbtn" onclick="App.${fn}(1)">›</button></div>`}
 
-function payItem([id,p]){const t=S.tenants[p.tenantId];return `<div class="item" onclick="App.payment('${id}')"><div class="main"><div class="t">${esc(t?t.name:'Unassigned')}</div><div class="m">${dLabel(p.date)} · ${esc(p.method||'')}${p.ref?' · '+esc(p.ref):''}</div></div><div class="amt neg">${KES(p.amount)}</div></div>`}
+function payItem([id,p]){const t=S.tenants[p.tenantId];return `<div class="item" onclick="App.payment('${id}')"><div class="main"><div class="t">${esc(t?t.name:'Unassigned')}</div><div class="m">${dLabel(p.date)} · ${esc(p.method||'')}${p.ref?' · '+esc(p.ref):''}${p.dep?' · Deposit':''}</div></div><div class="amt neg">${KES(p.amount)}</div></div>`}
 
 function vTenants(){
   const T=tenantsSorted().filter(([,t])=>!q||(t.name+' '+t.phone+' '+unitName(t.unitId)).toLowerCase().includes(q.toLowerCase()));
@@ -354,7 +361,7 @@ function vExpenses(){
   const M=expMonth;
   const E=Object.entries(S.expenses).filter(([,e])=>mk(e.date)===M).sort((a,b)=>b[1].date.localeCompare(a[1].date));
   const spent=E.reduce((a,[,e])=>a+num(e.amount),0);
-  const got=Object.values(S.payments).filter(p=>mk(p.date)===M).reduce((a,p)=>a+num(p.amount),0);
+  const got=rentPays().filter(p=>mk(p.date)===M).reduce((a,p)=>a+num(p.amount),0);
   const net=got-spent;
   const byCat={};E.forEach(([,e])=>{byCat[e.cat]=(byCat[e.cat]||0)+num(e.amount)});
   const billed=k=>Object.values(S.charges).filter(c=>mk(c.date)===M&&c.auto===k).reduce((a,c)=>a+num(c.amount),0);
@@ -587,12 +594,12 @@ function addDays(d,n){const[y,m,dd]=d.split('-').map(Number);const x=new Date(y,
 function graceDays(){return S.settings.penaltyGrace!=null&&S.settings.penaltyGrace!==''?num(S.settings.penaltyGrace):5}
 function penDateT(t,M){return addDays(dueDate(t,M),graceDays())}
 function penDate(M){return M+'-'+pad(Math.min(28,num(S.settings.penaltyDay)||10))}
-function lateList(M,all){return tenantsSorted().filter(([id,t])=>{if(!activeIn(t,M)||S.charges['p_'+id+'_'+M]||promised(id,M))return false;const d=penDateT(t,M);if(!all&&today()<=d)return false;return balanceOn(id,d)>0})}
+function lateList(M,all){return tenantsSorted().filter(([id,t])=>{if(!activeIn(t,M)||S.charges['p_'+id+'_'+M]||promised(id,M))return false;const d=penDateT(t,M);if(!all&&today()<=d)return false;return owedOn(id,d)>0.5})}
 function lateFees(){
   const M=month,amt=num(S.settings.penaltyAmt);if(!amt)return toast('Set a late fee in Settings first');
   const L=lateList(M);
   modal(`<h3>Late fees — ${mLabel(M)}</h3><p class="small muted" style="margin:0 0 8px">Tenants still owing ${graceDays()} days after their due date. Untick anyone you want to excuse.</p>
-  ${L.length?`<div class="list">${L.map(([id,t])=>{const d=penDateT(t,M);return `<label class="item" style="margin:0;color:var(--ink)"><input type="checkbox" class="lf" value="${id}" style="width:auto" checked><div class="main"><div class="t">${esc(unitShort(t.unitId))} · ${esc(t.name)}</div><div class="m">Owed ${KES(balanceOn(id,d))} on ${dLabel(d)} (due ${dLabel(dueDate(t,M))})</div></div><div class="amt pos">+${KES(amt)}</div></label>`}).join('')}</div>`:'<div class="empty">Nobody is late for this month yet.</div>'}
+  ${L.length?`<div class="list">${L.map(([id,t])=>{const d=penDateT(t,M);return `<label class="item" style="margin:0;color:var(--ink)"><input type="checkbox" class="lf" value="${id}" style="width:auto" checked><div class="main"><div class="t">${esc(unitShort(t.unitId))} · ${esc(t.name)}</div><div class="m">Owed ${KES(owedOn(id,d))} on ${dLabel(d)} (due ${dLabel(dueDate(t,M))})</div></div><div class="amt pos">+${KES(amt)}</div></label>`}).join('')}</div>`:'<div class="empty">Nobody is late for this month yet.</div>'}
   <div class="foot"><button class="btn" onclick="App.close()">Cancel</button>${L.length?'<button class="btn p" onclick="App.applyLate()">Add late fees</button>':''}</div>`);
 }
 async function applyLate(){
@@ -618,7 +625,7 @@ function moveOut(tid,o){
    :`<div class="banner" style="margin-top:10px">The move-out inspection is still a draft.<button class="btn sm" onclick="App.inspect('${tid}','out')">Open and send</button></div>`}
   <label>Deductions from deposit</label><div id="mo_rows"></div><button class="btn sm" style="margin-top:6px" onclick="App.moAdd()">+ Add deduction</button>
   <div class="card" style="margin-top:12px" id="mo_sum"></div>
-  <p class="small muted">Rent for the move-out month is charged in full. Do the last meter readings first if water or electricity is still owed.</p>
+  <p class="small muted">Rent is charged up to the end of the rent month they leave in. Do the last meter readings first if water or electricity is still owed.</p>
   <div class="foot"><button class="btn" onclick="App.close()">Cancel</button><button class="btn p" onclick="App.saveMoveOut()">Confirm move-out</button></div>`);
   moRows();
 }
@@ -627,7 +634,7 @@ function moSet(i,k,val){MO.rows[i][k]=val;moCalc()}
 function moAdd(){MO.rows.push({d:'',a:''});moRows()}
 function moFigures(){
   const t=S.tenants[MO.tid],date=v('mo_date')||today();
-  const owed=Math.max(0,balanceOn(MO.tid,mk(date)+'-31')),credit=Math.max(0,-balanceOn(MO.tid,mk(date)+'-31'));
+  const bal=balanceOn(MO.tid,mk(date)+'-31',date),owed=Math.max(0,bal),credit=Math.max(0,-bal);
   const ded=MO.rows.filter(r=>num(r.a)>0).map(r=>({desc:r.d||'Deduction',amt:num(r.a)}));const dt=ded.reduce((a,r)=>a+r.amt,0);
   const dep=num(t.deposit)+credit,total=owed+dt,applied=Math.min(dep,total);
   return{date,owed,credit,ded,dt,deposit:num(t.deposit),applied,refund:dep-applied,still:total-applied};
@@ -826,8 +833,8 @@ async function saveTenant(id){
   if(await put('tenants',id||uid('t'),obj)){close();toast('Tenant saved')}
 }
 function delTenant(id){
-  const n=(IDX.pay[id]||[]).length;
-  confirmBox(n?`Delete tenant and their ${n} payment${n===1?'':'s'}?`:'Delete this tenant?',async()=>{for(const p of IDX.pay[id]||[])await del('payments',p.id);for(const c of IDX.chg[id]||[])await del('charges',c.id);await del('tenants',id)});
+  const PP=[...(IDX.pay[id]||[]),...(IDX.dep[id]||[])],n=PP.length;
+  confirmBox(n?`Delete tenant and their ${n} payment${n===1?'':'s'}?`:'Delete this tenant?',async()=>{for(const p of PP)await del('payments',p.id);for(const c of IDX.chg[id]||[])await del('charges',c.id);await del('tenants',id)});
 }
 function tenant(id){
   const t=S.tenants[id];if(!t)return;
@@ -871,10 +878,13 @@ function payForm(id,tid){
   <label>Tenant</label><select id="p_t">${tenantOptions(p.tenantId)}</select>
   <div class="two"><div><label>Amount (KES)</label><input id="p_amt" inputmode="numeric" value="${esc(p.amount)}"></div><div><label>Date</label><input id="p_date" type="date" value="${esc(p.date)}"></div></div>
   <div class="two"><div><label>Method</label><select id="p_m">${['M-Pesa','Cash','Bank','Cheque','Other'].map(m=>`<option ${m===p.method?'selected':''}>${m}</option>`).join('')}</select></div><div><label>Reference / M-Pesa code</label><input id="p_ref" value="${esc(p.ref)}" style="text-transform:uppercase"></div></div>
-  <div class="two"><div><label>Paid for</label><input id="p_for" value="${esc(p.forWhat||'Rent')}" list="p_forl"><datalist id="p_forl"><option>Rent</option><option>Deposit</option><option>Water</option><option>Rent & water</option><option>Arrears</option></datalist></div><div><label>Received by</label><input id="p_by" value="${esc(p.receivedBy||S.settings.collector||'')}"></div></div>
+  <div class="two"><div><label>Paid for</label><input id="p_for" value="${esc(p.forWhat||'Rent')}" list="p_forl" oninput="App.depHint()"><datalist id="p_forl"><option>Rent</option><option>Deposit</option><option>Water</option><option>Rent & water</option><option>Arrears</option></datalist></div><div><label>Received by</label><input id="p_by" value="${esc(p.receivedBy||S.settings.collector||'')}"></div></div>
+  <div class="okbox" id="p_dep" ${isDepName(p.forWhat)?'':'hidden'}>A deposit is kept apart from rent. It adds to “Deposit held” and is not counted as rent paid.</div>
   <label>Note</label><input id="p_note" value="${esc(p.note)}">
   <div class="foot">${id?`<button class="btn d" onclick="App.delPay('${id}')">Delete</button>`:''}<button class="btn" onclick="App.close()">Cancel</button><button class="btn p" onclick="App.savePay('${id||''}')">Save</button></div>`);
 }
+const isDepName=x=>/^\s*deposit\s*$/i.test(x||'');
+function depHint(){const e=$('#p_dep');if(e)e.hidden=!isDepName(v('p_for'))}
 let payBusy=false;
 async function savePay(id){
   if(payBusy)return;payBusy=true;try{
@@ -885,9 +895,18 @@ async function savePay(id){
   const old=id?S.payments[id]:{created:Date.now()};
   const pid=id||uid('p');
   if(!old.rno)old.rno=nextRno();
-  if(await put('payments',pid,{...old,tenantId,amount,date:v('p_date')||today(),method:v('p_m'),ref,forWhat:v('p_for')||'Rent',receivedBy:v('p_by'),note:v('p_note')})){close();toast('Payment saved — receipt '+rnoStr(old.rno));setTimeout(()=>payment(pid),250)}
+  if(await put('payments',pid,{...old,tenantId,amount,date:v('p_date')||today(),method:v('p_m'),ref,forWhat:v('p_for')||'Rent',dep:isDepName(v('p_for'))||undefined,receivedBy:v('p_by'),note:v('p_note')})){
+    if(isDepName(v('p_for'))){const t=S.tenants[tenantId],sum=Object.entries(S.payments).filter(([k,p])=>k!==pid&&p.dep&&p.tenantId===tenantId).reduce((a,[,p])=>a+num(p.amount),0)+amount;if(t&&num(t.deposit)<sum)await put('tenants',tenantId,{...t,deposit:sum})}
+    close();toast('Payment saved — receipt '+rnoStr(old.rno));setTimeout(()=>payment(pid),250)}
   }finally{payBusy=false}
 }
+function depFix(id){const p=S.payments[id];if(!p)return;const t=S.tenants[p.tenantId]||{},b=balance(p.tenantId,CUR);
+  modal(`<h3>Is this ${KES(p.amount)} a deposit?</h3><p style="margin:0 0 8px">${esc(t.name||'')} · ${dLabel(p.date)}. It was entered as “Deposit”, but older versions of the app counted it as rent paid.</p>
+  <div class="card"><div class="row between"><span>Balance now</span><b>${b<0?KES(-b)+' credit':KES(b)}</b></div><div class="row between"><span>If you correct it</span><b>${b+num(p.amount)<0?KES(-b-num(p.amount))+' credit':KES(b+num(p.amount))}</b></div></div>
+  <p class="small muted">If you already added a matching “Deposit” charge to even it out, delete that charge too.</p>
+  <div class="foot"><button class="btn" onclick="App.close()">Later</button><button class="btn" onclick="App.depFixSave('${id}',0)">It was rent</button><button class="btn p" onclick="App.depFixSave('${id}',1)">Yes, a deposit</button></div>`)}
+async function depFixSave(id,yes){const p=S.payments[id],t=S.tenants[p.tenantId];
+  if(await put('payments',id,yes?{...p,dep:true}:{...p,forWhat:'Rent'})){if(yes&&t){const sum=Object.entries(S.payments).filter(([k,x])=>k!==id&&x.dep&&x.tenantId===p.tenantId).reduce((a,[,x])=>a+num(x.amount),0)+num(p.amount);if(num(t.deposit)<sum)await put('tenants',p.tenantId,{...t,deposit:sum})}close();toast(yes?'Kept apart from rent now':'Kept as rent')}}
 function delPay(id){confirmBox('Delete this payment?',()=>del('payments',id))}
 /* ---------- receipts & bills ---------- */
 function nextRno(){const m=Math.max(lastR,0,...Object.values(S.payments).map(p=>num(p.rno)));lastR=m+1;return lastR}
@@ -911,7 +930,7 @@ function rcData(id){
   const p=S.payments[id],t=S.tenants[p.tenantId]||{};
   const cash=p.method==='Cash';
   return{no:rnoStr(p.rno),title:cash?'CASH RECEIPT':'OFFICIAL RECEIPT',date:dLabel(p.date),name:t.name||'',unit:unitName(t.unitId),amount:num(p.amount),words:amtWords(num(p.amount)),
-    forWhat:(p.forWhat||'Rent')+(/rent/i.test(p.forWhat||'Rent')?' — '+mLabel(mk(p.date)):''),method:p.method+(p.ref?' · Ref '+p.ref:''),bal:balanceAfter(id),by:p.receivedBy||'',cash,phone:t.phone};
+    forWhat:(p.forWhat||'Rent')+(/rent/i.test(p.forWhat||'Rent')?' — '+mLabel(mk(p.date)):''),method:p.method+(p.ref?' · Ref '+p.ref:''),bal:balanceAfter(id),dep:!!p.dep,held:num(t.deposit),by:p.receivedBy||'',cash,phone:t.phone};
 }
 function docHead(title,no,date){const st=S.settings;return `<div class="h"><div class="bn">${esc(st.name)}</div>${st.address?`<div class="sm">${esc(st.address)}</div>`:''}${st.phone||st.pin?`<div class="sm">${esc([st.phone,st.pin?'PIN: '+st.pin:''].filter(Boolean).join(' · '))}</div>`:''}</div><div class="ti"><b>${title}</b><div class="sm" style="text-align:right">No. ${esc(no)}<br>${esc(date)}</div></div>`}
 function receiptHTML(d){
@@ -919,7 +938,7 @@ function receiptHTML(d){
   <table><tr><td class="sm">Received from</td><td><b>${esc(d.name)}</b></td></tr><tr><td class="sm">Unit</td><td>${esc(d.unit)}</td></tr><tr><td class="sm">Being payment of</td><td>${esc(d.forWhat)}</td></tr><tr><td class="sm">Paid by</td><td>${esc(d.method)}</td></tr></table>
   <div class="big"><span class="sm">Amount received</span><b>${money(d.amount)}</b></div>
   <div class="sm" style="font-style:italic">${esc(d.words)}</div>
-  <div style="margin-top:8px">Balance after this payment: <b>${d.bal<0?money(-d.bal)+' (credit)':money(d.bal)}</b></div>
+  <div style="margin-top:8px">${d.dep?`Deposit held: <b>${money(d.held)}</b> (refundable, kept apart from rent)`:`Balance after this payment: <b>${d.bal<0?money(-d.bal)+' (credit)':money(d.bal)}</b>`}</div>
   <div class="sig"><div>Received by: ${esc(d.by)}</div><div>Signature / stamp</div></div>
   ${S.settings.receiptFooter?`<div class="sm" style="margin-top:12px;text-align:center">${esc(S.settings.receiptFooter)}</div>`:''}</div>`;
 }
@@ -978,8 +997,17 @@ function billsAll(Mx){
 
 /* meter readings */
 const fmtN=n=>(Math.round(n*100)/100).toLocaleString('en-KE');
-function prevReading(unitId,M,kind){
-  const rs=Object.values(S.readings).filter(r=>r.unitId===unitId&&r.month<M&&r[kind+'Cur']!==''&&r[kind+'Cur']!=null).sort((a,b)=>b.month.localeCompare(a.month));
+function rdOwner(key,r){if(r&&r.tenantId)return r.tenantId;for(const k of ['w_','e_','g_']){const c=S.charges[k+key];if(c)return c.tenantId}return ''}
+/* everyone who lived in the house that month, each with their own reading: a leaving tenant keeps their last bill */
+function occupantsIn(u,M){
+  const L=Object.entries(S.tenants).filter(([,t])=>t.unitId===u&&activeIn(t,M)).sort((a,b)=>(a[1].moveIn||'').localeCompare(b[1].moveIn||''));
+  const base=u+'_'+M,own=rdOwner(base,S.readings[base]),first=L.some(([id])=>id===own)?own:(own?'':(L[0]||[])[0]);
+  return L.map(([tid,t])=>({tid,t,key:tid===first?base:base+'_'+tid,first:tid===first}));
+}
+const readIn=(u,M)=>{const O=occupantsIn(u,M);return !!O.length&&O.every(o=>{const r=S.readings[o.key];return r&&(has(r.wCur)||has(r.eCur))})};
+function prevReading(unitId,M,kind,tid){
+  const mi=id=>((S.tenants[id]||{}).moveIn||''),me=mi(tid);
+  const rs=Object.entries(S.readings).map(([k,r])=>({...r,own:rdOwner(k,r)})).filter(r=>r.unitId===unitId&&r[kind+'Cur']!==''&&r[kind+'Cur']!=null&&(r.month<M||(r.month===M&&r.own&&r.own!==tid&&mi(r.own)<me))).sort((a,b)=>b.month.localeCompare(a.month)||mi(b.own).localeCompare(mi(a.own)));
   if(rs.length)return rs[0][kind+'Cur'];const u=S.units[unitId];return u?(kind==='w'?u.wStart:u.eStart)??'':'';
 }
 let RD={M:CUR,rows:[]};
@@ -988,11 +1016,11 @@ function readings(M){
   M=M||month;RD.M=M;
   const rows=[];
   Object.entries(S.units).sort((a,b)=>unitName(a[0]).localeCompare(unitName(b[0]),undefined,{numeric:true})).forEach(([uid_,u])=>{
-    const occ=Object.entries(S.tenants).filter(([,t])=>t.unitId===uid_&&activeIn(t,M)).sort((a,b)=>(b[1].moveIn||'').localeCompare(a[1].moveIn||''))[0];if(!occ)return;
-    const ex=S.readings[uid_+'_'+M]||{};
-    rows.push({uid:uid_,tid:occ[0],name:occ[1].name,label:unitName(uid_),water:u.water!==false,elec:u.elec!==false,
-      wPhoto:ex.wPhoto||'',ePhoto:ex.ePhoto||'',wPrev:has(ex.wPrev)?ex.wPrev:prevReading(uid_,M,'w'),wCur:has(ex.wCur)?ex.wCur:'',ePrev:has(ex.ePrev)?ex.ePrev:prevReading(uid_,M,'e'),eCur:has(ex.eCur)?ex.eCur:'',
-      garbage:u.garbage!==''&&u.garbage!=null?num(u.garbage):num(S.settings.garbage)});
+    const O=occupantsIn(uid_,M);
+    O.forEach(({tid,t,key,first})=>{const ex=S.readings[key]||{};
+      rows.push({uid:uid_,key,first,tid,name:t.name+(O.length>1?(t.moveOut?' · left '+dLabel(t.moveOut):' · moved in '+dLabel(t.moveIn)):''),label:unitName(uid_),water:u.water!==false,elec:u.elec!==false,
+      wPhoto:ex.wPhoto||'',ePhoto:ex.ePhoto||'',wPrev:has(ex.wPrev)?ex.wPrev:prevReading(uid_,M,'w',tid),wCur:has(ex.wCur)?ex.wCur:'',ePrev:has(ex.ePrev)?ex.ePrev:prevReading(uid_,M,'e',tid),eCur:has(ex.eCur)?ex.eCur:'',
+      garbage:first?(u.garbage!==''&&u.garbage!=null?num(u.garbage):num(S.settings.garbage)):0})});
   });
   RD.rows=rows;
   const wr=num(S.settings.waterRate),er=num(S.settings.elecRate);
@@ -1023,6 +1051,7 @@ function rdCalc(i){
   const t=document.getElementById('rd_t_'+i);if(t)t.textContent=KES(o.total);
   const all=document.getElementById('rd_all');if(all)all.textContent=KES(RD.rows.reduce((a,r,j)=>a+rdVals(j).total,0));
 }
+const maxD=(a,b)=>a>b?a:b;
 let rdBusy=false;
 async function saveReadings(){
   if(rdBusy)return;rdBusy=true;
@@ -1030,20 +1059,20 @@ async function saveReadings(){
   try{
   for(let i=0;i<RD.rows.length;i++){
     const r=RD.rows[i],o=rdVals(i),line={label:r.label,name:r.name,items:[],warn:[]};
-    const ex=S.readings[r.uid+'_'+M]||{};
-    const doc={unitId:r.uid,month:M,date:today(),wPrev:ex.wPrev??'',wCur:ex.wCur??'',ePrev:ex.ePrev??'',eCur:ex.eCur??'',wPhoto:r.wPhoto||ex.wPhoto||'',ePhoto:r.ePhoto||ex.ePhoto||''};
-    const set=async(key,amt,desc)=>{const cid=key+'_'+r.uid+'_'+M;if(amt>0){await put('charges',cid,{tenantId:r.tid,desc,amount:Math.round(amt*100)/100,date,auto:key})}else if(S.charges[cid])await del('charges',cid)};
+    const ex=S.readings[r.key]||{};
+    const doc={unitId:r.uid,tenantId:r.tid,month:M,date:today(),wPrev:ex.wPrev??'',wCur:ex.wCur??'',ePrev:ex.ePrev??'',eCur:ex.eCur??'',wPhoto:r.wPhoto||ex.wPhoto||'',ePhoto:r.ePhoto||ex.ePhoto||''};
+    const set=async(key,amt,desc)=>{const cid=key+'_'+r.key,was=S.charges[cid];if(amt>0){const a=Math.round(amt*100)/100;await put('charges',cid,{tenantId:r.tid,desc,amount:a,date:r.first===false?maxD(date,mk((S.tenants[r.tid]||{}).moveIn)===M?S.tenants[r.tid].moveIn:date):date,auto:key,on:was&&num(was.amount)>=a?givenOn(cid,was):today()})}else if(was)await del('charges',cid)};
     for(const [k,nm,rate] of [['w','Water',num(S.settings.waterRate)],['e','Electricity',num(S.settings.elecRate)]]){
       if(!(k==='w'?r.water:r.elec))continue;
       const x=o[k],P=o[k+'Prev'],C=o[k+'Cur'];
-      if(!x){const old=S.charges[k+'_'+r.uid+'_'+M];if(old)line.items.push(`${nm} ${KES(old.amount)} (kept)`);else line.warn.push(`${nm}: no reading`);continue}
+      if(!x){const old=S.charges[k+'_'+r.key];if(old)line.items.push(`${nm} ${KES(old.amount)} (kept)`);else line.warn.push(`${nm}: no reading`);continue}
       if(x.noPrev){line.warn.push(`${nm}: previous reading missing`);continue}
       if(x.bad){line.warn.push(`${nm}: current lower than previous`);continue}
       doc[k+'Prev']=P;doc[k+'Cur']=C;
       await set(k,x.amt,`${nm}: ${fmtN(num(P))} to ${fmtN(num(C))} = ${fmtN(x.used)} units @ ${fmtN(rate)}`);
       line.items.push(`${nm} ${KES(x.amt)}`);
     }
-    await put('readings',r.uid+'_'+M,doc);
+    await put('readings',r.key,doc);
     await set('g',r.garbage,'Garbage collection');if(r.garbage)line.items.push('Garbage '+KES(r.garbage));
     report.push(line);
   }}finally{rdBusy=false}
@@ -1078,7 +1107,7 @@ function rcOps(id){
   o.push({t:'hr'},{t:'w',x:'Tenant: '+d.name,b:1},{t:'w',x:'Unit: '+d.unit},{t:'hr'});
   o.push({t:'lr',l:d.forWhat,r:m2(d.amount)},{t:'hr2'},{t:'lr',l:'PAID',r:'KES '+m2(d.amount),s:1.25,b:1},{t:'w',x:d.words,s:.85,i:1},{t:'hr'});
   o.push({t:'lr',l:'Paid by',r:p.method||''});if(p.ref)o.push({t:'lr',l:'Ref',r:p.ref});
-  o.push({t:'lr',l:d.bal<0?'Credit':'Balance',r:'KES '+m2(Math.abs(d.bal)),b:1},{t:'gap'});
+  o.push(d.dep?{t:'lr',l:'Deposit held',r:'KES '+m2(d.held),b:1}:{t:'lr',l:d.bal<0?'Credit':'Balance',r:'KES '+m2(Math.abs(d.bal)),b:1},{t:'gap'});
   o.push({t:'w',x:'Received by: '+(d.by||'')},{t:'gap',n:2},{t:'w',x:'Sign: ......................'},{t:'hr'});
   if(S.settings.receiptFooter)o.push({t:'c',x:S.settings.receiptFooter});
   o.push({t:'c',s:.75,x:'Printed '+new Date().toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})});
@@ -1191,7 +1220,7 @@ function drawReceipt(doc,d){
   y=pRow(doc,y,'Received from',d.name,true);y=pRow(doc,y,'Unit',d.unit);y=pRow(doc,y,'Being payment of',d.forWhat);y=pRow(doc,y,'Paid by',d.method);
   y=pBox(doc,y+1,'Amount received',money(d.amount));
   doc.setFont('helvetica','italic');doc.setFontSize(9.5);doc.setTextColor(23,32,26);const wl=doc.splitTextToSize(d.words,W-24);doc.text(wl,12,y);y+=wl.length*4.6+3;
-  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('Balance after this payment: ',12,y);doc.setFont('helvetica','bold');doc.text(d.bal<0?money(-d.bal)+' (credit)':money(d.bal),12+doc.getTextWidth('Balance after this payment: '),y);
+  doc.setFont('helvetica','normal');doc.setFontSize(10);const bl=d.dep?'Deposit held: ':'Balance after this payment: ';doc.text(bl,12,y);const bw=doc.getTextWidth(bl);doc.setFont('helvetica','bold');doc.text(d.dep?money(d.held):d.bal<0?money(-d.bal)+' (credit)':money(d.bal),12+bw+1,y);
   y+=22;doc.setDrawColor(150,160,154);doc.setLineWidth(.3);const half=(W-24-10)/2;doc.line(12,y,12+half,y);doc.line(22+half,y,W-12,y);
   doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(95,105,99);doc.text('Received by: '+(d.by||''),12,y+4);doc.text('Signature / stamp',22+half,y+4);
   if(S.settings.receiptFooter){doc.setFontSize(9);doc.text(S.settings.receiptFooter,W/2,y+16,{align:'center'})}
@@ -1221,6 +1250,7 @@ function dlBills(){
 }
 
 function chargeForm(id,tid){
+  if(id&&S.charges[id]&&S.charges[id].auto==='r'&&S.requests[S.charges[id].req]){toast('Change this under the repair, so the tenant can answer it');return goReq(S.charges[id].req)}
   const c=id?S.charges[id]:{tenantId:tid||'',desc:'Water',amount:'',date:today()};
   modal(`<h3>${id?'Edit charge':'Add charge'}</h3><p class="small muted" style="margin:0">Extra amounts added to a tenant’s balance — water, garbage, late fee, repairs.</p>
   <label>Tenant</label><select id="c_t">${tenantOptions(c.tenantId)}</select>
@@ -1230,7 +1260,7 @@ function chargeForm(id,tid){
 }
 async function saveCharge(id){
   const tenantId=v('c_t'),amount=num(v('c_a'));if(!tenantId)return toast('Choose the tenant');if(!amount)return toast('Enter the amount');
-  if(await put('charges',id||uid('c'),{tenantId,desc:v('c_d')||'Charge',amount,date:v('c_date')||today()})){close();toast('Charge saved')}
+  if(await put('charges',id||uid('c'),{on:today(),...(id?S.charges[id]:{}),tenantId,desc:v('c_d')||'Charge',amount,date:v('c_date')||today()})){close();toast('Charge saved')}
 }
 function delCharge(id){confirmBox('Delete this charge?',()=>del('charges',id))}
 
@@ -1380,8 +1410,9 @@ async function rqUpdate(id,patch,status,note){const r=S.requests[id];if(!r)retur
 function hasR(x){return x!==''&&x!=null}
 function waterUsed(r){if(!r||!hasR(r.wPrev)||!hasR(r.wCur))return null;const x=num(r.wCur)-num(r.wPrev);return x>=0?x:null}
 function leakA(u,M){
-  const cur=waterUsed(S.readings[u+'_'+M]);if(!cur)return null;
-  const prev=[];let m=M;for(let i=0;i<6&&prev.length<3;i++){m=addM(m,-1);const x=waterUsed(S.readings[u+'_'+m]);if(x!=null)prev.push(x)}
+  const all=X=>{const V=Object.values(S.readings).filter(r=>r.unitId===u&&r.month===X).map(waterUsed).filter(x=>x!=null);return V.length?V.reduce((a,b)=>a+b,0):null};
+  const cur=all(M);if(!cur)return null;
+  const prev=[];let m=M;for(let i=0;i<6&&prev.length<3;i++){m=addM(m,-1);const x=all(m);if(x!=null)prev.push(x)}
   if(!prev.length)return null;const avg=prev.reduce((a,b)=>a+b,0)/prev.length;
   return avg>0&&cur>=2*avg&&cur-avg>=3?{used:cur,avg}:null;
 }
@@ -1391,8 +1422,8 @@ function needsMe(r){const k=rk(r),d=r.damage||{};
   if(d.status==='questioned')return true;
   if(k==='repair')return (r.status||'open')==='open'&&(r.source!=='landlord'||reopenedR(r));
   return ['notice','moretime','question'].includes(k)&&r.status==='sent'}
-function brokenPromise(r){return rk(r)==='moretime'&&r.status==='approved'&&r.payBy<today()&&addDays(r.payBy,14)>=today()&&balanceOn(r.tenantId,r.payBy)>0}
-function promised(tid,M){return Object.values(S.requests).some(r=>rk(r)==='moretime'&&r.status==='approved'&&r.tenantId===tid&&r.month===M&&(today()<=r.payBy||balanceOn(tid,r.payBy)<=0))}
+function brokenPromise(r){return rk(r)==='moretime'&&r.status==='approved'&&r.payBy<today()&&addDays(r.payBy,14)>=today()&&owedOn(r.tenantId,r.payBy)>0.5}
+function promised(tid,M){return Object.values(S.requests).some(r=>rk(r)==='moretime'&&r.status==='approved'&&r.tenantId===tid&&r.month===M&&(today()<=r.payBy||owedOn(tid,r.payBy)<=0.5))}
 function leavingOf(tid){const n=Object.values(S.requests).find(r=>rk(r)==='notice'&&r.tenantId===tid&&['sent','accepted','changed'].includes(r.status));return n?(n.status==='changed'?n.proposedDate:n.moveDate):''}
 function adminAlerts(){
   const seen=num(S.settings.alertsSeen),A=[],who=r=>{const t=S.tenants[r.tenantId]||{};return unitShort(r.unitId||t.unitId)+' · '+(t.name||'')};
@@ -1413,12 +1444,21 @@ function adminAlerts(){
   Object.entries(S.inspections||{}).forEach(([id,i])=>{if(i.status==='acknowledged'){const t=S.tenants[i.tenantId]||{};A.push({i:'📋',t:(i.kind==='in'?'Move-in':'Move-out')+' inspection confirmed',s:unitShort(i.unitId||t.unitId)+' · '+(t.name||'')+(i.ackText?' — '+i.ackText.slice(0,50):''),a:`App.inspect('${i.tenantId}','${i.kind}','${id}')`,ts:tsOf(i.ackAt)})}});
   Object.entries(S.payments).forEach(([id,p])=>{if(p.via==='stk'){const t=S.tenants[p.tenantId]||{};A.push({i:'📲',t:'Paid with M-Pesa prompt · '+KES(p.amount),s:unitShort(t.unitId)+' · '+(t.name||''),a:`App.payment('${id}')`,ts:tsOf(p.created)})}});
   Object.keys(S.units).forEach(u=>{const x=leakA(u,CUR);if(x){const o=occupant(u);A.push({i:'💧',t:'High water use in '+unitShort(u),s:`${fmtN(x.used)} units this month, about ${fmtN(x.avg)} usually`+(o?' · '+o[1].name:''),a:`App.readings('${CUR}')`,ts:tsOf((S.readings[u+'_'+CUR]||{}).date)})}});
+  STK.forEach(w=>{const t=S.tenants[w.tid]||{};if(Object.values(S.payments).some(p=>p.tenantId===w.tid&&p.method==='M-Pesa'&&num(p.amount)===num(w.amount)&&num(p.created)>=(w.ts-60)*1000))return;A.push({i:'❗',t:'M-Pesa not confirmed · '+KES(w.amount),s:unitShort(t.unitId)+' · '+(t.name||'')+' · check your till messages',a:`App.stkCheck('${w.id}')`,act:1,ts:w.ts*1000})});
+  Object.entries(S.payments).forEach(([id,p])=>{if(!p.dep&&isDepName(p.forWhat)){const t=S.tenants[p.tenantId]||{};A.push({i:'💰',t:'Deposit counted as rent · '+KES(p.amount),s:unitShort(t.unitId)+' · '+(t.name||'')+' · tap to correct it',a:`App.depFix('${id}')`,act:1,ts:tsOf(p.date)})}});
   REW.forEach(w=>{const t=S.tenants[w.tid];if(!t)return;A.push({i:'🎁',t:w.kind==='streak'?`${firstName(t)} earned the on-time reward · ${w.months} months`:`${firstName(t)} referred ${String(w.friendName||'').split(' ')[0]} · reward`,s:unitShort(t.unitId)+' · '+KES(w.amount)+' off their rent',a:`App.giveReward('${w.key}')`,act:1,ts:Date.now()})});
   const now=Date.now();
   return A.filter(a=>a.act||(a.ts>seen&&now-a.ts<14*864e5)).sort((x,y)=>(y.act||0)-(x.act||0)||(y.ts||0)-(x.ts||0));
 }
+let STK=[];
+async function loadStk(){if(!SRV)return;try{const r=await fetch('/api/stk',{cache:'no-store'});if(r.ok){const j=await r.json();if(JSON.stringify(j)!==JSON.stringify(STK)){STK=Array.isArray(j)?j:[];render()}}}catch(e){}}
+function stkCheck(id){const w=STK.find(x=>x.id===id);if(!w)return;const t=S.tenants[w.tid]||{};
+  modal(`<h3>M-Pesa has not confirmed this</h3><p style="margin:0 0 8px"><b>${esc(t.name||'')}</b> was sent a prompt for <b>${KES(w.amount)}</b> on ${esc(tshow(w.phone))}, ${new Date(w.ts*1000).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}.</p>
+  <p class="small muted" style="margin:0">Look for it in your till messages. If the money came, paste the SMS and it is recorded once. The app also keeps asking M-Pesa for a day.</p>
+  <div class="foot"><button class="btn" onclick="App.stkClose('${id}')">No money came</button><button class="btn" onclick="App.close()">Later</button><button class="btn p" onclick="App.smsImport()">Paste SMS</button></div>`)}
+async function stkClose(id){try{await fetch('/api/stk/'+id,{method:'POST',headers:{'X-App':'1'}});STK=STK.filter(x=>x.id!==id);close();render()}catch(e){toast('Could not save. Try again')}}
 let REW=[],REWt=0;
-async function loadRewards(force){if(!SRV)return;if(!force&&Date.now()-REWt<60000)return;REWt=Date.now();try{const r=await fetch('/api/rewards',{cache:'no-store'});if(r.ok){const j=await r.json();if(JSON.stringify(j)!==JSON.stringify(REW)){REW=Array.isArray(j)?j:[];render()}}}catch(e){}}
+async function loadRewards(force){if(!SRV)return;if(!force&&Date.now()-REWt<60000)return;REWt=Date.now();loadStk();try{const r=await fetch('/api/rewards',{cache:'no-store'});if(r.ok){const j=await r.json();if(JSON.stringify(j)!==JSON.stringify(REW)){REW=Array.isArray(j)?j:[];render()}}}catch(e){}}
 function giveReward(key){const w=REW.find(x=>x.key===key);if(!w)return;const t=S.tenants[w.tid]||{};
   const why=w.kind==='streak'?`paying on time ${w.months} months in a row`:`referring ${w.friendName}, who has moved in`;
   modal(`<h3>Give ${esc(firstName(t))} money off their rent?</h3><p class="small muted" style="margin:0">For ${esc(why)}. It shows on their bill as a reward.</p>
@@ -1446,13 +1486,13 @@ function monthTasks(M){
   const T=tenantsSorted(),U=Object.keys(S.units),todo=[];let owe=0,nOwe=0;
   T.forEach(([id])=>{const i=monthInfo(id,M);if(i.end>0){owe+=i.end;nOwe++}});
   const metered=U.filter(u=>{const x=S.units[u];return (x.water!==false||x.elec!==false)&&T.some(([,t])=>t.unitId===u&&activeIn(t,M))});
-  const readDone=metered.filter(u=>{const r=S.readings[u+'_'+M];return r&&(r.wCur!==''||r.eCur!=='')}).length;
+  const readDone=metered.filter(u=>readIn(u,M)).length;
   if(metered.length&&readDone<metered.length)todo.push({i:'💧',t:'Take meter readings',s:`${readDone} of ${metered.length} houses done`,a:`App.readings('${M}')`});
   todo.push({i:'🧾',t:`Send ${mLabel(M).split(' ')[0]} bills`,s:`${T.filter(([,t])=>activeIn(t,M)).length} tenants`,a:`App.billsAll('${M}')`});
   if(nOwe)todo.push({i:'⏰',t:`Remind ${nOwe} tenant${nOwe===1?'':'s'} who owe`,s:KES(owe)+' outstanding',a:"App.remindAll()"});
   if(num(S.settings.penaltyAmt)){const n=lateList(M).length;if(n)todo.push({i:'⚠️',t:`Late fees for ${n} tenant${n===1?'':'s'}`,s:`unpaid ${graceDays()} days after due date`,a:"App.lateFees()"})}
   const PM=addM(M,-1),rt=num(S.settings.taxRate);
-  if(rt>0&&!S.expenses['mri_'+PM]){const g=Object.values(S.payments).filter(p=>mk(p.date)===PM).reduce((a,p)=>a+num(p.amount),0),o=Object.values(S.charges).filter(c=>mk(c.date)===PM&&c.auto!=='p').reduce((a,c)=>a+num(c.amount),0),tx=Math.round(Math.max(0,g-o)*rt)/100;if(tx>0)todo.push({i:'🏛',t:`Pay ${mLabel(PM).split(' ')[0]} rental tax`,s:`${KES(tx)} · due 20 ${mLabel(M).split(' ')[0]}`,a:`App.goTax('${PM}')`})}
+  if(rt>0&&!S.expenses['mri_'+PM]){const g=rentPays().filter(p=>mk(p.date)===PM).reduce((a,p)=>a+num(p.amount),0),o=Object.values(S.charges).filter(c=>mk(c.date)===PM&&c.auto!=='p').reduce((a,c)=>a+num(c.amount),0),tx=Math.round(Math.max(0,g-o)*rt)/100;if(tx>0)todo.push({i:'🏛',t:`Pay ${mLabel(PM).split(' ')[0]} rental tax`,s:`${KES(tx)} · due 20 ${mLabel(M).split(' ')[0]}`,a:`App.goTax('${PM}')`})}
   Object.entries(S.requests).forEach(([id,r])=>{if(rk(r)==='notice'&&['accepted','changed'].includes(r.status)){const d=r.status==='changed'?r.proposedDate:r.moveDate,t=S.tenants[r.tenantId]||{};if(d&&addDays(today(),21)>=d)todo.push({i:'🚪',t:`${t.name||'Tenant'} moves out ${dLabel(d)}`,s:r.inspection?'Inspection '+dLabel(r.inspection):'Book the inspection and last readings',a:`App.goReq('${id}')`})}});
   const vac=U.filter(u=>!T.some(([,t])=>t.unitId===u&&activeIn(t,M)));
   if(vac.length)todo.push({i:'🏠',t:`${vac.length} vacant: ${vac.map(u=>unitShort(u)).join(', ')}`,s:'Add a tenant when let',a:"location.hash='people'"});
@@ -1465,7 +1505,7 @@ function vHome(){
   if(!Object.keys(S.units).length&&!T.length)return `<div class="card"><h3 style="margin:0 0 6px">Welcome 👋</h3><p class="muted" style="margin:0 0 12px">Add your houses, then add tenants.</p><div class="btns"><button class="btn p" onclick="App.unitForm()">Add first house</button></div></div>`;
   const M=CUR;let due=0,owe=0,nOwe=0;
   T.forEach(([id,t])=>{const i=monthInfo(id,M);if(activeIn(t,M)||i.bf>0)due+=Math.max(0,i.bf+i.due);if(i.end>0){owe+=i.end;nOwe++}});
-  const got=Object.values(S.payments).filter(p=>mk(p.date)===M).reduce((a,p)=>a+num(p.amount),0);
+  const got=rentPays().filter(p=>mk(p.date)===M).reduce((a,p)=>a+num(p.amount),0);
   const spent=Object.values(S.expenses).filter(e=>mk(e.date)===M).reduce((a,e)=>a+num(e.amount),0);
   const net=got-spent,rate=due?Math.min(100,Math.round(got/due*100)):0;
   const AL=adminAlerts(),todo=monthTasks(M);
@@ -1487,7 +1527,7 @@ function vHome(){
 function vMonth(){
   const M=month,T=tenantsSorted(),U=Object.keys(S.units);
   const metered=U.filter(u=>{const x=S.units[u];return (x.water!==false||x.elec!==false)&&T.some(([,t])=>t.unitId===u&&activeIn(t,M))});
-  const readDone=metered.filter(u=>{const r=S.readings[u+'_'+M];return r&&(r.wCur!==''||r.eCur!=='')}).length;
+  const readDone=metered.filter(u=>readIn(u,M)).length;
   const act=T.filter(([,t])=>activeIn(t,M));
   const H=T.filter(([id,t])=>activeIn(t,M)||monthInfo(id,M).paid>0).sort((a,b)=>unitShort(a[1].unitId).localeCompare(unitShort(b[1].unitId),undefined,{numeric:true}));
   let due=0,got=0,owe=0;
@@ -1503,7 +1543,7 @@ function vMonth(){
   `<div class="btns" style="margin:-2px 0 10px"><button class="btn p" style="flex:1;justify-content:center" onclick="App.payForm()">＋ Record payment</button><button class="btn" style="flex:1;justify-content:center" onclick="App.smsImport()">Paste M-Pesa SMS</button><button class="btn" onclick="App.chargeForm()">＋ Charge</button></div>
   ${rows.length?`<div class="list">${rows.map(({id,t,i,total})=>{const pr=promised(id,M);return `<div class="item" onclick="App.payForm(null,'${id}')"><div class="main"><div class="t">${esc(unitShort(t.unitId))} · ${esc(t.name)}</div><div class="m">Paid ${KES(i.paid)} of ${KES(total)}${pr?' · more time agreed':''}</div></div><div class="amt">${i.end>0?`<div class="pos">${KES(i.end)} left</div>`:i.end<0?`<div class="neg">${KES(-i.end)} extra</div>`:'<div class="neg">Cleared</div>'}<span class="pill ${pillCls(i.st)}">${i.st}</span></div></div>`}).join('')}</div>`:`<div class="card empty">No tenants in ${mLabel(M)}.</div>`}`+
   step(4,false,'Reminders and late fees',`${owing} owe now${late?` · ${late} late`:''}${prom.length?` · ${prom.length} given more time`:''}`,`<div class="btns" style="flex-wrap:nowrap"><button class="btn sm" onclick="App.remindAll()">Remind</button>${num(S.settings.penaltyAmt)?`<button class="btn sm" onclick="App.lateFees()">Late fees</button>`:''}</div>`)+
-  (prom.length?`<div class="list">${prom.map(([id,r])=>{const t=S.tenants[r.tenantId]||{};return `<div class="item" onclick="App.goReq('${id}')"><div class="main"><div class="t">${esc(unitShort(t.unitId))} · ${esc(t.name||'')}</div><div class="m">Agreed: ${KES(r.amount)} by ${dLabel(r.payBy)}</div></div><span class="pill ${r.payBy<today()&&balanceOn(r.tenantId,r.payBy)>0?'unpaid':'info'}">${r.payBy<today()?(balanceOn(r.tenantId,r.payBy)>0?'Not kept':'Kept'):'Waiting'}</span></div>`}).join('')}</div>`:'')+
+  (prom.length?`<div class="list">${prom.map(([id,r])=>{const t=S.tenants[r.tenantId]||{};return `<div class="item" onclick="App.goReq('${id}')"><div class="main"><div class="t">${esc(unitShort(t.unitId))} · ${esc(t.name||'')}</div><div class="m">Agreed: ${KES(r.amount)} by ${dLabel(r.payBy)}</div></div><span class="pill ${r.payBy<today()&&owedOn(r.tenantId,r.payBy)>0.5?'unpaid':'info'}">${r.payBy<today()?(owedOn(r.tenantId,r.payBy)>0.5?'Not kept':'Kept'):'Waiting'}</span></div>`}).join('')}</div>`:'')+
   `<h2>Payments received (${P.length})</h2>
   ${P.length?`<div class="list">${P.map(payItem).join('')}</div>`:`<div class="card empty">No payments recorded for ${mLabel(M)} yet.</div>`}`+chargesList();
 }
@@ -1655,7 +1695,7 @@ function inRender(top0){
   const stl={draft:'Draft — the tenant can’t see it yet',sent:'Sent — waiting for the tenant to confirm',acknowledged:'Confirmed by the tenant'+(IN.ackAt?' on '+dLabel(dOf(IN.ackAt)):''),questioned:'Questioned by the tenant'}[IN.status]||'';
   const D=IN.kind==='out'?IN.items.filter(it=>it.cond==='damaged'):[],tot=D.reduce((a,it)=>a+num(it.charge),0);
   modal(`<div class="row between"><h3>${IN.kind==='in'?'Move-in':'Move-out'} inspection</h3><button class="iconbtn" onclick="App.close()">×</button></div>
-  <p class="small muted" style="margin:0">${esc(unitShort(IN.unitId))} · ${esc(t.name||'')} · ${esc(stl)}</p>${IN.ackText?`<p class="small" style="margin:4px 0 0">Tenant’s comment: ${esc(IN.ackText)}</p>`:''}
+  <p class="small muted" style="margin:0">${esc(unitShort(IN.unitId))} · ${esc(t.name||'')} · ${esc(stl)}</p>${IN.ackText?`<p class="small" style="margin:4px 0 0">Tenant’s comment: ${esc(IN.ackText)}</p>`:''}${(IN.history||[]).map(h=>`<p class="small muted" style="margin:4px 0 0">Earlier version ${h.status==='questioned'?'questioned: '+esc(h.question||''):'confirmed by the tenant'} on ${dLabel(dOf(h.ackAt||h.qAt))} · ${(h.items||[]).filter(x=>x.cond==='damaged').map(x=>esc(x.room)+(num(x.charge)?' '+KES(x.charge):'')).join(', ')||'no damage'}</p>`).join('')}
   ${IN.status==='questioned'?`<div class="banner" style="background:var(--badbg);color:var(--bad);margin-top:8px"><b>Tenant says:</b> ${esc(IN.question||'')}<br>Change what is needed, then send it again.</div>`:''}
   <div class="row" style="gap:8px;align-items:flex-end"><div style="flex:1"><label>Date</label><input id="in_date" type="date" value="${esc(IN.date)}"></div><button class="btn sm" style="margin-bottom:2px" onclick="App.inAllGood()">Mark the rest Good</button></div>
   ${IN.kind==='out'?`<div class="${D.length?'banner':'okbox'}">${D.length?`Damage: ${D.length} item${D.length===1?'':'s'}${tot?' · '+KES(tot)+' from the deposit':''}`:'No damage marked'}</div>`:''}
@@ -1683,8 +1723,11 @@ function inAddRoom(){inGrab();const n=v('in_room');if(!n)return toast('Type the 
 async function inSave(send){
   inGrab();const o={...IN},id=IN.id;delete o.id;
   if(send){o.status='sent';o.sentAt=new Date().toISOString();['ackAt','ackText','question','qAt'].forEach(k=>delete o[k])}
+  const was=S.inspections[id],body=i=>JSON.stringify([i.date,i.notes||'',(i.items||[]).map(x=>[x.room,x.cond||'',x.note||'',x.photos||[],num(x.charge)])]);
+  const changed=!send&&was&&was.status!=='draft'&&body(was)!==body(o);
+  if(changed){o.status='draft';['ackAt','ackText','question','qAt'].forEach(k=>delete o[k])}   // the tenant answered another version
   o.updated=Date.now();if(!o.created)o.created=Date.now();
-  if(await put('inspections',id,o)){if(send)tell(IN.tenantId,inMsg(o),'/inspection/'+id,'Tap the link to check it');else{close();toast('Draft saved')}}
+  if(await put('inspections',id,o)){if(send)tell(IN.tenantId,inMsg(o),'/inspection/'+id,'Tap the link to check it');else{close();toast(changed?'Changed. Send it again so the tenant can answer the new version':'Draft saved')}}
 }
 function vPeople(){
   const T=tenantsSorted().filter(([,t])=>!q||(t.name+' '+t.phone+' '+unitName(t.unitId)).toLowerCase().includes(q.toLowerCase()));
@@ -1705,7 +1748,7 @@ function restoreZip(input){const f=input.files[0];input.value='';if(!f)return;
   $('#rzOk').onclick=async()=>{$('#rzOk').disabled=true;try{const r=await fetch('/api/restore',{method:'POST',headers:{'X-App':'1','Content-Type':'application/zip'},body:f});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Restore failed');close();toast('Backup restored');setTimeout(()=>location.reload(),900)}catch(e){close();toast(e.message)}};
 }
 
-window.App={giveReward,rewardSave,skipReward,saveRewards,welcomeEdit,welcomeSave,rdPhoto,cameras,camSet,camAdd,camDel,camSave,reminded,inAllGood,inNudge,seenAll,reqFilter,goReq,whoPays,wpWho,wpSave,dmgForce,dmgCancel,dmgReply,dmgNudge,ntAccept,ntSuggest,ntInspect,ntMoveOut,mtAnswer,qAnswer,damageForm,damageSave,inspect,inSet,inPic,inDelPic,inAddRoom,inSave,refundSent,restoreZip,notices,noticeForm,noticeSave,noticeDel,repairs,rqSet,rqNote,rqCost,agreement,dlAgreement,agrEdit,agrSave,agrDefault:()=>AGR_DEFAULT,goTax:M=>{expMonth=M;location.hash='expenses'},docAdd,docOpen,docSave,docDel,payTax,lateFees,applyLate,moveOut,moSet,moAdd,moCalc,saveMoveOut,moView,moShot:id=>shot(moOps(id)),expSms,readExpSms,xsSet,saveExpSms,expForm,saveExp,delExp,exportExpenses,shiftExpMonth:d=>{expMonth=addM(expMonth,d);render()},rcShot,blShot,rentChange,saveRentChange,rcImg,blImg,readings,rdMonth,rdCalc,saveReadings,bill,billsAll,billMonth,dlBill,dlBills,dlReceipt,close,unitForm,saveUnit,delUnit,bulkUnits,saveBulk,tenantForm,unitRent,saveTenant,delTenant,tenant,statement,remind,remindAll,payForm,savePay,delPay,payment,chargeForm,saveCharge,delCharge,smsImport,readSms,smsSet,saveSms,saveSettings,exportBalances,exportPayments,backup,restore,doRestore,
+window.App={stkCheck,stkClose,depHint,depFix,depFixSave,giveReward,rewardSave,skipReward,saveRewards,welcomeEdit,welcomeSave,rdPhoto,cameras,camSet,camAdd,camDel,camSave,reminded,inAllGood,inNudge,seenAll,reqFilter,goReq,whoPays,wpWho,wpSave,dmgForce,dmgCancel,dmgReply,dmgNudge,ntAccept,ntSuggest,ntInspect,ntMoveOut,mtAnswer,qAnswer,damageForm,damageSave,inspect,inSet,inPic,inDelPic,inAddRoom,inSave,refundSent,restoreZip,notices,noticeForm,noticeSave,noticeDel,repairs,rqSet,rqNote,rqCost,agreement,dlAgreement,agrEdit,agrSave,agrDefault:()=>AGR_DEFAULT,goTax:M=>{expMonth=M;location.hash='expenses'},docAdd,docOpen,docSave,docDel,payTax,lateFees,applyLate,moveOut,moSet,moAdd,moCalc,saveMoveOut,moView,moShot:id=>shot(moOps(id)),expSms,readExpSms,xsSet,saveExpSms,expForm,saveExp,delExp,exportExpenses,shiftExpMonth:d=>{expMonth=addM(expMonth,d);render()},rcShot,blShot,rentChange,saveRentChange,rcImg,blImg,readings,rdMonth,rdCalc,saveReadings,bill,billsAll,billMonth,dlBill,dlBills,dlReceipt,close,unitForm,saveUnit,delUnit,bulkUnits,saveBulk,tenantForm,unitRent,saveTenant,delTenant,tenant,statement,remind,remindAll,payForm,savePay,delPay,payment,chargeForm,saveCharge,delCharge,smsImport,readSms,smsSet,saveSms,saveSettings,exportBalances,exportPayments,backup,restore,doRestore,
   copyLast:()=>copy(LAST),search:s=>{q=s;const pos=$('#q').selectionStart;render();const e=$('#q');e.focus();e.setSelectionRange(pos,pos)},
   shiftMonth:d=>{month=addM(month,d);render()},shiftPayMonth:d=>{payMonth=addM(payMonth,d);render()}};
 init();

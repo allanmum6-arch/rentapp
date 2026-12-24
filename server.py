@@ -62,7 +62,7 @@ def save(name,o):
 DB=load('db.json',{})
 for _c in COLS:DB.setdefault(_c,{})
 DB.setdefault('settings',{})
-PINS=load('pins.json',{});ADMIN=load('admin.json',None);SEEN=load('seen.json',{})
+PINS=load('pins.json',{});ADMIN=load('admin.json',None);SEEN=load('seen.json',{});DEV=load('devices.json',{})
 TZ=datetime.timezone(datetime.timedelta(hours=float(os.environ.get('TZ_HOURS') or 3)))  # Kenya time
 def now():return datetime.datetime.now(TZ)
 def today():return now().date()
@@ -138,11 +138,13 @@ def ledger(tid):
         if day>1:
             a=datetime.date(y,mo,int(mi[8:10]) if first else day);ny,nm=map(int,nxt(m).split('-'));b=datetime.date(ny,nm,day-1)
             label='Rent %d %s - %d %s %d'%(a.day,a.strftime('%b'),b.day,b.strftime('%b'),b.year)
-        R.append(dict(date=mi if first else '%s-%02d'%(m,day),o=1,kind='rent',desc=label,dr=rent_for(t,m),cr=0));m=nxt(m)
+        rd=mi if first else '%s-%02d'%(m,day)
+        if first or not t.get('moveOut') or rd<t['moveOut']:R.append(dict(date=rd,o=1,kind='rent',desc=label,dr=rent_for(t,m),cr=0))
+        m=nxt(m)
     for cid,c in DB['charges'].items():
-        if c.get('tenantId')==tid and c.get('date','')<=end:R.append(dict(date=c['date'],o=2,kind='charge',desc=c.get('desc') or 'Charge',dr=num(c.get('amount')),cr=0,id=cid,auto=c.get('auto','')))
+        if c.get('tenantId')==tid and c.get('date','')<=end:R.append(dict(date=c['date'],o=2,kind='charge',desc=c.get('desc') or 'Charge',dr=num(c.get('amount')),cr=0,id=cid,auto=c.get('auto',''),on=c.get('on')))
     for pid,p in DB['payments'].items():
-        if p.get('tenantId')==tid and p.get('date','')<=end:R.append(dict(date=p['date'],o=3,kind='pay',desc='Payment',dr=0,cr=num(p.get('amount')),id=pid))
+        if p.get('tenantId')==tid and not p.get('dep') and p.get('date','')<=end:R.append(dict(date=p['date'],o=3,kind='pay',desc='Payment',dr=0,cr=num(p.get('amount')),id=pid))
     R.sort(key=lambda r:(r['date'],r['o']));bal=0
     for r in R:bal+=r['dr']-r['cr'];r['bal']=bal
     return R
@@ -156,7 +158,19 @@ def bill(tid,m,L=None):
 def status(b):
     if b['due']<=0:return ('Paid','ok') if round(b['due'])==0 else ('In credit','ok')
     return ('Partly paid','warn') if b['paid']>0 else ('Not paid','bad')
-def reading(uid,m):return DB['readings'].get('%s_%s'%(uid,m)) or {}
+def rd_owner(key,r):
+    """Whose meter reading this is. Older records name no tenant; the bill made from them does."""
+    if r.get('tenantId'):return r['tenantId']
+    return next((DB['charges'][k+key].get('tenantId') for k in('w_','e_','g_') if k+key in DB['charges']),None)
+def reading(uid,m,tid=None):
+    k='%s_%s'%(uid,m);b=DB['readings'].get(k) or {}
+    if not tid:return b
+    own=DB['readings'].get(k+'_'+tid)
+    if own:return own
+    return b if b and rd_owner(k,b) in(None,tid) else {}
+def unit_used(uid,m,k):
+    V=[v for v in (used(r,k) for r in DB['readings'].values() if r.get('unitId')==uid and r.get('month')==m) if v is not None]
+    return sum(V) if V else None
 def used(r,k):
     p,c=r.get(k+'Prev'),r.get(k+'Cur')
     if p in(None,'') or c in(None,''):return None
@@ -180,13 +194,23 @@ def pins_page():
         out+=f"<tr><td>{E(t['name'])}<br>{E(t.get('phone'))}<td>"+("<i>Chosen by tenant</i>" if own else f"<b>{PINS[tid]}</b>")+f"<td><a href='https://wa.me/254{p9(t.get('phone'))}?text={msg}'>Send</a><td><form method=post action=/admin/reset><input type=hidden name=id value='{E(tid)}'><button>New</button></form>"
     save('pins.json',PINS)
     return page(f"<h2>Tenant PINs</h2><p><a href=/admin>Back to app</a></p><table>{out}</table>")+mp_admin()
-HOST=['']
+LAN_RE=r'http://(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)[\d.]+(:\d+)?'
 PORTAL=[(lambda f:open(f).read().strip() if os.path.exists(f) else '')(DATA+'/portal.txt')]
+if not re.fullmatch(LAN_RE,PORTAL[0]):PORTAL[0]=''
+def lan_url():
+    """This phone's own address on the house Wi-Fi."""
+    import socket
+    k=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+    try:k.connect(('192.168.1.1',9));ip=k.getsockname()[0]
+    except OSError:ip=''
+    finally:k.close()
+    return 'http://%s:%d'%(ip,PORT) if ip and not ip.startswith(('127.','0.')) else ''
 REMOTE=(os.environ.get('RENT_REMOTE_URL') or '').strip().rstrip('/')  # e.g. https://rent.medsuite.co.ke (Cloudflare Tunnel + Access), for the landlord only
-def portal_url():return (os.environ.get('RENT_PORTAL_URL') or PORTAL[0] or HOST[0]).rstrip('/')
+def portal_url():return (os.environ.get('RENT_PORTAL_URL') or PORTAL[0] or lan_url()).rstrip('/')
 def admin_url():return (REMOTE or portal_url())+'/admin'
 def remember_portal(host):
-    if host and not re.match(r'(localhost|127\.|\[::1\]|0\.0\.0\.0)',host) and PORTAL[0]!='http://'+host:
+    """Only called for the logged-in landlord: anyone else could claim any address."""
+    if re.fullmatch(LAN_RE,'http://'+host) and PORTAL[0]!='http://'+host:
         PORTAL[0]='http://'+host
         try:
             with open(DATA+'/portal.txt','w') as f:f.write(PORTAL[0])
@@ -333,7 +357,7 @@ document.addEventListener('submit',async ev=>{const f=ev.target.closest('form[da
 const o={};new FormData(f).forEach((v,k)=>o[k]=typeof v==='string'?v.trim():v);if(ev.submitter&&ev.submitter.name)o[ev.submitter.name]=ev.submitter.value;
 const bs=f.querySelectorAll('button');bs.forEach(b=>b.disabled=true);let j={};
 try{const r=await fetch(f.dataset.post,{method:'POST',headers:{'Content-Type':'application/json','X-T':'1'},body:JSON.stringify(o)});j=await r.json()}catch(x){j={error:'No connection. Are you on the house Wi-Fi?'}}
-bs.forEach(b=>b.disabled=false);if(j.error){toast(j.error);return}const wo=j.wa?openWA(j.wa):false;if(j.go){location.href=j.go+(wo?'&wa=1':'');return}toast(j.msg||'Saved');if(j.reset)f.reset();if(j.wa&&!wo){waSheet(j.wa,j.reload?()=>location.reload():null);return}if(j.reload)setTimeout(()=>location.reload(),900)});
+bs.forEach(b=>b.disabled=false);if(j.error){toast(j.error);if(j.reload)setTimeout(()=>location.reload(),1800);return}const wo=j.wa?openWA(j.wa):false;if(j.go){location.href=j.go+(wo?'&wa=1':'');return}toast(j.msg||'Saved');if(j.reset)f.reset();if(j.wa&&!wo){waSheet(j.wa,j.reload?()=>location.reload():null);return}if(j.reload)setTimeout(()=>location.reload(),900)});
 })();</script>"""
 ICON={'home':'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
 'bill':'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
@@ -471,15 +495,15 @@ setTimeout(poll,4000)};})();</script>"""
 def unitsf(v):return ('%.1f'%v).rstrip('0').rstrip('.')
 def bldg_avg(m,k):
     """Average use of the houses that have a reading that month (needs 3 or more, so no single neighbour can be worked out)."""
-    V=[v for v in (used(reading(u,m),k) for u in DB['units']) if v]
+    V=[v for v in (unit_used(u,m,k) for u in DB['units']) if v]
     return sum(V)/len(V) if len(V)>=3 else None
 TIPS={'w':'A dripping tap or a running toilet wastes a lot of water. Check them, or report a repair.',
       'e':'Switch off the water heater and any sockets you are not using.'}
-def usage_note(uid,ms,k):
-    have=[(m,v) for m,v in ((m,used(reading(uid,m),k)) for m in ms) if v is not None]
+def usage_note(uid,ms,k,tid):
+    have=[(m,v) for m,v in ((m,used(reading(uid,m,tid),k)) for m in ms) if v is not None]
     if not have:return ''
     m,v=have[-1];prev=have[-2][1] if len(have)>1 else None;avg=bldg_avg(m,k)
-    s='<b>'+ml(m).split()[0]+': '+unitsf(v)+' unit'+('' if v==1 else 's')+'</b>'+(' · <a href="/bill/'+m+'">meter photo</a>' if reading(uid,m).get(k+'Photo') else '')
+    s='<b>'+ml(m).split()[0]+': '+unitsf(v)+' unit'+('' if v==1 else 's')+'</b>'+(' · <a href="/bill/'+m+'">meter photo</a>' if reading(uid,m,tid).get(k+'Photo') else '')
     if prev is not None:
         d=v-prev;s+=' · '+('same as the month before' if abs(d)<0.5 else unitsf(abs(d))+(' more' if d>0 else ' fewer')+' than the month before')
     out=[s]
@@ -487,18 +511,18 @@ def usage_note(uid,ms,k):
         out.append('Building average: '+unitsf(round(avg,1))+' units'+(' · you used less than most houses 👍' if v<=avg*0.8 else ' · you used more than most houses' if v>=avg*1.25 else ''))
     if (prev is not None and v>=prev*1.3 and v-prev>=2) or (avg is not None and v>=avg*1.25):out.append('<b>Tip:</b> '+E(TIPS[k]))
     return '<div class="usenote">'+''.join('<div>'+x+'</div>' for x in out)+'</div>'
-def usage_card(t,cur):
+def usage_card(t,cur,tid):
     uid=t.get('unitId');mi=(t.get('moveIn') or '')[:7];ms=[];m=cur
     for _ in range(6):
         if m<mi:break
         ms.append(m);m=prevm(m)
     ms.reverse();out=''
     for k,name,col,icon in(('w','Water','blue','drop'),('e','Electricity','amber','bolt')):
-        vals=[(m,used(reading(uid,m),k)) for m in ms]
+        vals=[(m,used(reading(uid,m,tid),k)) for m in ms]
         if not any(v for _,v in vals):continue
         mx=max(v or 0 for _,v in vals) or 1
         bars=''.join('<div><span class="v">%s</span><b class="%s" style="height:%dpx"></b><span>%s</span></div>'%('{:,.0f}'.format(v) if v is not None else '–',col,4+round((v or 0)/mx*78),mshort(m)) for m,v in vals)
-        out+='<div class="sub" style="display:flex;align-items:center;gap:6px;margin-top:6px;font-weight:700">'+ico(icon,16)+name+' — units used each month</div><div class="chart">'+bars+'</div>'+usage_note(uid,ms,k)
+        out+='<div class="sub" style="display:flex;align-items:center;gap:6px;margin-top:6px;font-weight:700">'+ico(icon,16)+name+' — units used each month</div><div class="chart">'+bars+'</div>'+usage_note(uid,ms,k,tid)
     return card(ico('chart')+'Your water and electricity use',out) if out else ''
 def t_bills(tid):
     t=DB['tenants'][tid];cur=today().strftime('%Y-%m');mi=(t.get('moveIn') or '')[:7];L=ledger(tid)
@@ -510,7 +534,7 @@ def t_bills(tid):
         b=bill(tid,m,L);lab,cls=status(b);charged=sum(r['dr'] for r in b['items'])
         rows+='<a class="li" href="/bill/'+m+'"><span class="ic vio">'+ico('bill',20)+'</span><div class="grow"><div style="font-weight:800">'+ml(m)+'</div><div class="sub">Charged '+kes(charged)+' · Paid '+kes(b['paid'])+'</div></div><span class="pill '+cls+'">'+lab+'</span><span class="chev">'+ico('chev',18)+'</span></a>'
         m=prevm(m);n+=1
-    return tpage(tid,'bills','Your bills',card('',stats)+card(ico('bill')+'Month by month',rows)+usage_card(t,cur)+statement_form(t))
+    return tpage(tid,'bills','Your bills',card('',stats)+card(ico('bill')+'Month by month',rows)+usage_card(t,cur,tid)+statement_form(t))
 def slip_head(title,no_label,no,date_label,date):
     s=ST();h='<div class="c b xl">'+E(s.get('name') or 'Rent')+'</div>'
     for x in(s.get('address'),('Tel: '+s['phone']) if s.get('phone') else '',('PIN: '+s['pin']) if s.get('pin') else ''):
@@ -530,7 +554,7 @@ def t_bill(tid,m):
     if s.get('payName') or s.get('payNo'):x+='<hr><div class="c sm">PAY VIA</div><div class="c b">'+E(s.get('payName'))+'</div><div class="c b xl">'+E(s.get('payNo'))+'</div>'
     x+='<hr><div class="c sm">Thank you.</div></div>'
     x+='<div class="btns noprint" style="max-width:380px;margin:0 auto 12px"><button class="btn" type="button" onclick="print()">'+ico('print',18)+'Print / save</button><a class="btn ghost" href="/req/question?about='+quote(ml(m)+' bill')+'">Question this bill</a></div>'
-    rd=reading(t.get('unitId'),m);P=[(k,lab) for k,lab in(('w','Water meter'),('e','Electricity meter')) if rd.get(k+'Photo')]
+    rd=reading(t.get('unitId'),m,tid);P=[(k,lab) for k,lab in(('w','Water meter'),('e','Electricity meter')) if rd.get(k+'Photo')]
     if P:x+=card(ico('camera')+'Meter photos','<div class="sub">Taken when your meters were read for this bill.</div><div class="meters">'+''.join(
         '<a href="/t/file/'+E(rd[k+'Photo'])+'"><img src="/t/file/'+E(rd[k+'Photo'])+'" alt="'+lab+' photo" loading="lazy"><span>'+lab+(': '+E(rd.get(k+'Prev'))+' → '+E(rd.get(k+'Cur')) if rd.get(k+'Cur') not in(None,'') else '')+'</span></a>' for k,lab in P)+'</div>','noprint')
     return tpage(tid,'bills',E(ml(m))+' bill','<div style="padding-top:20px">'+x+'</div>',back='/bills')
@@ -545,7 +569,8 @@ def t_receipt(tid,pid):
     x+='<div class="lr b xl"><span>PAID</span><span>KES '+m2(amt)+'</span></div><div class="sm" style="font-style:italic;margin-top:4px">'+E(amt_words(amt))+'</div><hr>'
     x+='<div class="lr"><span>Paid by</span><span>'+E(p.get('method'))+'</span></div>'
     if p.get('ref'):x+='<div class="lr"><span>Ref</span><span>'+E(p['ref'])+'</span></div>'
-    x+='<div class="lr b"><span>'+('Credit' if bal<0 else 'Balance')+'</span><span>KES '+m2(abs(bal))+'</span></div>'
+    if p.get('dep'):x+='<div class="lr b"><span>Deposit held</span><span>KES '+m2(num(t.get('deposit')))+'</span></div><div class="sm">Refundable. Kept apart from rent.</div>'
+    else:x+='<div class="lr b"><span>'+('Credit' if bal<0 else 'Balance')+'</span><span>KES '+m2(abs(bal))+'</span></div>'
     if p.get('receivedBy'):x+='<div style="margin-top:8px">Received by: '+E(p['receivedBy'])+'</div>'
     x+='<hr><div class="c sm">'+E(s.get('receiptFooter') or 'Thank you for your payment.')+'</div></div>'
     x+='<div class="btns noprint" style="max-width:380px;margin:0 auto 12px"><button class="btn" type="button" onclick="print()">'+ico('print',18)+'Print / save</button><a class="btn ghost" href="/pay#receipts">All receipts</a></div>'
@@ -585,20 +610,22 @@ def live_notice(tid):return next(((k,r) for k,r in reqs(tid,'notice') if r.get('
 def promise(tid,m=None):
     m=m or today().strftime('%Y-%m');d=str(today())
     return next((r for _,r in reqs(tid,'moretime') if r.get('status')=='approved' and r.get('month')==m and str(r.get('payBy',''))>=d),None)
-def leak(uid,m):
-    u=used(reading(uid,m),'w')
+def leak(uid,m,tid=None):
+    u=used(reading(uid,m,tid),'w')
     if not u:return None
-    prev=[];x=m
+    prev=[];x=m;mi=(DB['tenants'].get(tid,{}).get('moveIn') or '')[:7]
     for _ in range(6):
-        x=prevm(x);v=used(reading(uid,x),'w')
+        x=prevm(x)
+        if x<mi:break
+        v=used(reading(uid,x,tid),'w')
         if v is not None:prev.append(v)
         if len(prev)==3:break
     avg=sum(prev)/len(prev) if prev else 0
     return (u,avg) if avg>0 and u>=2*avg and u-avg>=3 else None
 def can_login(t):
     mo=pdate(t.get('moveOut'));return mo is None or mo>=today()-datetime.timedelta(days=90)
-def pin_ok(tid,pin):
-    p=PINS.get(tid)
+def pin_ok(tid,pin):return pin_match(PINS.get(tid),pin)
+def pin_match(p,pin):
     if isinstance(p,dict):return bool(pin) and hmac.compare_digest(hp(pin,p['s']),p['h'])
     return isinstance(p,str) and bool(pin) and hmac.compare_digest(p,pin)
 KINDS={'repair':('wrench','Repair'),'notice':('door','Notice to move out'),'moretime':('calendar','More time to pay'),'question':('help','Question')}
@@ -621,9 +648,9 @@ def alerts(tid):
     def add(ts,icon,tone,title,sub='',href='',act=False):
         if ts:A.append(dict(ts=ts,icon=icon,tone=tone,title=title,sub=sub,href=href,act=act))
     for pid,p in DB['payments'].items():
-        if p.get('tenantId')==tid:add(epoch(p.get('created') or p.get('date')),'check','ok','Payment received · '+kes(num(p.get('amount'))),'Receipt '+rno(p),'/receipt/'+pid)
+        if p.get('tenantId')==tid:add(epoch(p.get('created') or p.get('date')),'check','ok',('Deposit' if p.get('dep') else 'Payment')+' received · '+kes(num(p.get('amount'))),'Receipt '+rno(p),'/receipt/'+pid)
     if not t.get('moveOut') and (t.get('moveIn') or '9')[:7]<=cur:
-        b=bill(tid,cur);add(max(epoch(cur+'-01'),epoch(reading(uid,cur).get('date'))),'bill','vio',ml(cur)+' bill is ready','Amount due '+kes(max(b['due'],0)),'/bill/'+cur)
+        b=bill(tid,cur);add(max(epoch(cur+'-01'),epoch(reading(uid,cur,tid).get('date'))),'bill','vio',ml(cur)+' bill is ready','Amount due '+kes(max(b['due'],0)),'/bill/'+cur)
     for c in DB['charges'].values():
         if c.get('tenantId')==tid and c.get('auto')=='p':add(epoch(c.get('date')),'clock','bad','Late fee added · '+kes(num(c.get('amount'))),'Rent was not paid in time','/bills')
         if c.get('tenantId')==tid and c.get('auto') in('rs','rf'):add(epoch(c.get('created') or c.get('date')),'check','ok','Reward: '+kes(-num(c.get('amount')))+' off your rent',c.get('desc') or '','/bills')
@@ -643,8 +670,8 @@ def alerts(tid):
     if ra and not t.get('moveOut') and time.time()-epoch(ra)<10*86400:
         due=bill(tid,cur)['due']
         if due>0:add(epoch(ra),'bell','warn','Reminder from your landlord','Please pay '+kes(due)+'.','/pay')
-    lk=leak(uid,cur)
-    if lk:add(epoch(reading(uid,cur).get('date')) or time.time(),'drop','warn','Your water use is unusually high','%s units this month, about %s usually. Check for leaks.'%(money(lk[0]),money(lk[1])),'/bills')
+    lk=leak(uid,cur,tid)
+    if lk:add(epoch(reading(uid,cur,tid).get('date')) or time.time(),'drop','warn','Your water use is unusually high','%s units this month, about %s usually. Check for leaks.'%(money(lk[0]),money(lk[1])),'/bills')
     A.sort(key=lambda a:-a['ts']);return A
 def alert_line(a,seen):
     when='<span class="when">'+('<i class="dot" title="New"></i>' if a['ts']>seen else '')+E(ago(a['ts']))+'</span>'
@@ -711,6 +738,7 @@ def wifi_card(t):
 # ---- on-time streak, rewards, vacant houses, welcome page ----
 def known_on(r,uid):
     """Meter and garbage charges are dated the 1st but only exist once the readings are saved."""
+    if r.get('on'):return max(str(r['on'])[:10],r['date'])
     if r.get('auto') in('w','e','g') and uid:
         d=str(reading(uid,r['date'][:7]).get('date') or '')[:10]
         if d>r['date']:return d
@@ -870,10 +898,12 @@ def t_home(tid):
     return tpage(tid,'home',E(greet()+(', '+first if first else '')),body)
 def t_pay(tid):
     t=DB['tenants'][tid];cur=today().strftime('%Y-%m');L=ledger(tid);b=bill(tid,cur,L)
-    body=hero_card(tid,t,b,cur,pay=False)+pay_card(t,b['due'])+cal_card(t)
+    op=[x for x in mp_open(tid) if time.time()-x['ts']<86400]
+    warn=card(ico('clock')+'Not confirmed yet','<div>Your prompt for <b>'+kes(op[0]['amount'])+'</b> is not confirmed by M-Pesa yet.</div><div class="sub" style="margin-top:4px">If the money left your M-Pesa, do not pay again. It will show here once it is confirmed.</div>','act') if op else ''
+    body=hero_card(tid,t,b,cur,pay=False)+warn+pay_card(t,b['due'])+cal_card(t)
     P=sorted([(pid,p) for pid,p in DB['payments'].items() if p.get('tenantId')==tid],key=lambda x:(x[1].get('date',''),x[1].get('created',0)),reverse=True)
     tot=sum(num(p.get('amount')) for _,p in P)
-    rows=''.join(line('check','ok',rno(p)+' · '+kes(num(p.get('amount'))),dl(p.get('date'))+' · '+(p.get('method') or '')+((' · '+p['ref']) if p.get('ref') else ''),'','/receipt/'+pid) for pid,p in P)
+    rows=''.join(line('check','ok',rno(p)+' · '+kes(num(p.get('amount')))+(' · Deposit' if p.get('dep') else ''),dl(p.get('date'))+' · '+(p.get('method') or '')+((' · '+p['ref']) if p.get('ref') else ''),'','/receipt/'+pid) for pid,p in P)
     body+=('<section class="card" id="receipts"><div class="h">'+ico('receipt')+'Your receipts<span class="more" style="color:var(--mute)">'+kes(tot)+' paid</span></div>'
            +(rows or '<div class="empty">No payments recorded yet.</div>')+'</section>')
     return tpage(tid,'pay','Pay rent',body)
@@ -920,6 +950,7 @@ def admin_statement(tid,q):
     frm,to=period(DB['tenants'][tid],q)
     return (HEAD('Statement')+'<body class="plain" style="padding:16px 12px">'+statement_html(tid,frm,to)
             +'<div class="btns noprint" style="max-width:640px;margin:0 auto 12px"><button class="btn" type="button" onclick="print()">'+ico('print',18)+'Print / save PDF</button><a class="btn ghost" href="/admin">Back to app</a></div>'+TJS+'</body></html>')
+def dmg_v(d):return '%s|%g|%s'%(d.get('at') or '',num(d.get('share')),d.get('via') or '')   # which version of the charge the tenant is looking at
 def damage_block(rid,r,d):
     st=d.get('status');lab,cls={'awaiting':('Needs your answer','warn'),'acknowledged':('Acknowledged','ok'),'questioned':('Questioned','bad'),'waived':('Cancelled','grey'),'charged':('Charged','ok')}.get(st,(st or '','grey'))
     via={'bill':'Added to your bill after you acknowledge it' if st=='awaiting' else 'Added to your bill','deposit':'Taken from your deposit when you move out'}.get(d.get('via'),'')
@@ -930,7 +961,7 @@ def damage_block(rid,r,d):
     if st=='questioned' and d.get('question'):h+='<div class="sub" style="margin-top:6px">You said: '+E(d['question'])+'</div>'
     if d.get('reply'):h+='<div class="reply"><b>Landlord:</b> '+E(d['reply'])+'</div>'
     if st=='awaiting':
-        h+=('<form data-post="/t/act" style="margin-top:10px"><input type="hidden" name="what" value="damage"><input type="hidden" name="id" value="'+E(rid)+'">'
+        h+=('<form data-post="/t/act" style="margin-top:10px"><input type="hidden" name="what" value="damage"><input type="hidden" name="v" value="'+E(dmg_v(d))+'"><input type="hidden" name="id" value="'+E(rid)+'">'
             '<label class="f" for="q_'+E(rid)+'">If you disagree, say why</label><textarea id="q_'+E(rid)+'" name="text" rows="2" maxlength="1000" placeholder="Only needed if you question it"></textarea>'
             '<button class="btn full" style="margin-top:10px" name="action" value="ack">'+ico('check',18)+'I acknowledge</button><button class="btn ghost full" style="margin-top:8px" name="action" value="question">Question it</button>'+wa_hint()+'</form>')
     return h+'</div>'
@@ -1017,7 +1048,7 @@ def t_req_notice(tid):
     if nt:return tpage(tid,'requests','Notice to move out',card('',req_card(*nt)),back='/requests')
     first=today()+datetime.timedelta(days=notice_days());dep=num(t.get('deposit'))
     info=('<div class="kv"><span>Notice period</span><span>'+E(s.get('notice') or 'One (1) month')+'</span><span>Earliest date</span><span>'+dl(str(first))+'</span>'
-          '<span>Last month</span><span>Rent is charged in full</span><span>Deposit held</span><span>'+(kes(dep) if dep else 'None recorded')+'</span></div>'
+          '<span>Rent</span><span>Charged until the rent month you leave in ends</span><span>Deposit held</span><span>'+(kes(dep) if dep else 'None recorded')+'</span></div>'
           '<div class="sub" style="margin-top:10px">Your deposit is refunded after the move-out inspection, less any unpaid rent, bills or damage.</div>')
     reasons=['Moving to another area','Need a bigger or smaller house','Cost of rent','Bought or built a house','Problems with the house','Other']
     form=('<form data-post="/t/req"><input type="hidden" name="kind" value="notice">'
@@ -1070,7 +1101,7 @@ def t_inspection(tid,iid):
     body+=card(ico('home')+'Room by room',rows or '<div class="empty">No items.</div>')
     if st=='sent':
         yes='I acknowledge' if out else 'I confirm this report'
-        body+=card(ico('check')+('Before you leave' if out else 'Is this right?'),'<form data-post="/t/act"><input type="hidden" name="what" value="inspection"><input type="hidden" name="id" value="'+E(iid)+'">'
+        body+=card(ico('check')+('Before you leave' if out else 'Is this right?'),'<form data-post="/t/act"><input type="hidden" name="what" value="inspection"><input type="hidden" name="v" value="'+E(i.get('sentAt'))+'"><input type="hidden" name="id" value="'+E(iid)+'">'
             '<label class="f" for="ia">If you disagree, say why</label><textarea id="ia" name="text" rows="2" maxlength="1000" placeholder="e.g. The bathroom tap was already loose when I moved in"></textarea>'
             '<button class="btn full" style="margin-top:12px" name="action" value="ack">'+ico('check',18)+yes+'</button><button class="btn ghost full" style="margin-top:8px" name="action" value="question">Question it</button>'+wa_hint()+'</form>')
     elif st=='questioned':body+=card(ico('help')+'You questioned this report','<div class="sub">You said: '+E(i.get('question'))+'</div><div class="sub" style="margin-top:6px">Your landlord will check it and send it to you again.</div>')
@@ -1135,24 +1166,29 @@ def sniff(raw):
     if raw[8:12]==b'WEBP':return 'image/webp'
     if raw[:3]==b'GIF':return 'image/gif'
     return 'image/jpeg'
+def sniff_file(p):
+    with open(p,'rb') as f:return sniff(f.read(16))
 def tenant_files(tid):
     t=DB['tenants'].get(tid,{});F={d.get('asset') for d in t.get('docs',[]) if d.get('asset')}
     for r in DB['requests'].values():
         if r.get('tenantId')==tid:F|={x for x in [r.get('photo')]+list(r.get('photos') or []) if x}
     mi=(t.get('moveIn') or '9')[:7];mo=(t.get('moveOut') or '9999')[:7]
-    for rd in DB['readings'].values():
-        if t.get('unitId') and rd.get('unitId')==t.get('unitId') and mi<=str(rd.get('month') or '')<=mo:F|={rd.get('wPhoto'),rd.get('ePhoto')}-{None,''}
+    for rk_,rd in DB['readings'].items():
+        if t.get('unitId') and rd.get('unitId')==t.get('unitId') and mi<=str(rd.get('month') or '')<=mo and rd_owner(rk_,rd) in(None,tid):F|={rd.get('wPhoto'),rd.get('ePhoto')}-{None,''}
     for i in DB['inspections'].values():
         if i.get('tenantId')==tid and i.get('status') in('sent','acknowledged','questioned'):
             for it in i.get('items',[]):F|=set(it.get('photos') or [])
     return F
+def ins_body(i):return json.dumps([i.get('date'),i.get('notes') or '',[[x.get('room'),x.get('cond') or '',x.get('note') or '',x.get('photos') or [],num(x.get('charge'))] for x in i.get('items') or []]])
 def keep_answers(c,i,new):
     """The landlord app saves whole records from a copy up to 5 seconds old; keep what a tenant answered meanwhile."""
     old=DB[c].get(i) if c in DB else None
     if not isinstance(old,dict) or not isinstance(new,dict):return new
     if c=='requests':
         od,nd=old.get('damage') or {},new.get('damage') or {}
-        if od.get('at') and od.get('at')==nd.get('at') and nd.get('status')=='awaiting' and od.get('status') in('acknowledged','questioned'):new['damage']=od
+        if od.get('at') and od.get('at')==nd.get('at') and nd.get('status')=='awaiting' and od.get('status') in('acknowledged','questioned'):new['damage']=nd=od
+        if od.get('status')=='acknowledged' and nd.get('status')=='acknowledged' and dmg_v(od)!=dmg_v(nd):new['damage']=nd=od
+        if od and nd.get('status') not in('acknowledged','charged'):DB['charges'].pop('r_'+i,None)
         have={(u.get('at'),u.get('status')) for u in new.get('updates') or []}
         extra=[u for u in old.get('updates') or [] if u.get('by')=='tenant' and (u.get('at'),u.get('status')) not in have]
         if extra:
@@ -1162,9 +1198,17 @@ def keep_answers(c,i,new):
             if rkind(old)=='repair' and last.get('status')=='reopened':new['status']=old.get('status');new.pop('confirmed',None)
             if rkind(old)=='repair' and last.get('status')=='confirmed':new['confirmed']=old.get('confirmed')
     elif c=='inspections':
-        if old.get('status') in('acknowledged','questioned') and new.get('status')=='sent' and old.get('sentAt')==new.get('sentAt'):
-            for k_ in('status','ackAt','ackText','question','qAt'):
-                if k_ in old:new[k_]=old[k_]
+        ans=('status','ackAt','ackText','question','qAt');same=ins_body(old)==ins_body(new);resent=old.get('sentAt')!=new.get('sentAt')
+        if old.get('history'):new['history']=old['history']
+        if old.get('status') in('acknowledged','questioned') and (resent or not same):  # keep the version the tenant answered, as proof
+            new['history']=(old.get('history') or [])+[{k_:old.get(k_) for k_ in ans+('sentAt','date','items','notes')}]
+        if not resent and old.get('status') in('sent','acknowledged','questioned') and new.get('status')!='draft':
+            if same:
+                for k_ in ans:
+                    if k_ in old:new[k_]=old[k_]
+            else:
+                for k_ in ans:new.pop(k_,None)
+                new['status']='draft'  # changed after it was sent: the tenant must be sent the new version
     elif c=='tenants':
         if old.get('whatsapp') and 'whatsapp' not in new:new['whatsapp']=old['whatsapp']
     return new
@@ -1173,13 +1217,17 @@ def keep_settings(new):
     if lb and str(new.get('lastBackup') or '')<lb:new['lastBackup']=lb
     return new
 def backup_zip():
-    buf=io.BytesIO()
-    with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
-        with LOCK:z.writestr('db.json',json.dumps(DB));z.writestr('pins.json',json.dumps(PINS));z.writestr('stk.json',json.dumps(STK))
+    """Makes the backup in a file. Only the first line holds the records; photos are added while others go on using the app."""
+    with LOCK:J=[(n,json.dumps(o)) for n,o in(('db.json',DB),('pins.json',PINS),('stk.json',STK))]
+    out=DATA+'/backup-'+secrets.token_hex(6)+'.tmp'
+    with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
+        for n,o in J:z.writestr(n,o)
         for n in sorted(os.listdir(DATA+'/files')):
-            if re.fullmatch(r'\w+',n):z.write(DATA+'/files/'+n,'files/'+n)
+            if re.fullmatch(r'\w+',n):
+                try:z.write(DATA+'/files/'+n,'files/'+n,zipfile.ZIP_STORED)
+                except FileNotFoundError:pass
         z.writestr('README.txt','Rent app backup made '+now().strftime('%d %b %Y %H:%M')+'. Restore it in the landlord app: More, Backup, Restore from backup.\n')
-    return buf.getvalue()
+    return out
 def restore_zip(raw):
     z=zipfile.ZipFile(io.BytesIO(raw));names=set(z.namelist())
     d=json.loads(z.read('db.json'))
@@ -1276,7 +1324,12 @@ def mp_paid(k,code=''):
     if p is not None:
         if code and not p.get('ref'):p['ref']=code;commit()
         e.update(st='paid',msg='');return
+    taken={x.get('pid') for x in STK.values()}
     same=next((pid for pid,q in DB['payments'].items() if code and q.get('ref')==code),None)
+    if not same:  # already typed in or pasted from the SMS while the prompt was still unconfirmed
+        same=next((pid for pid,q in DB['payments'].items() if pid not in taken and q.get('via')!='stk' and q.get('method')=='M-Pesa' and not q.get('dep')
+            and q.get('tenantId')==e['tid'] and num(q.get('amount'))==e['amount'] and num(q.get('created'))>=(e['ts']-60)*1000 and not(code and q.get('ref'))),None)
+        if same and code:DB['payments'][same]['ref']=code;commit()
     if same:e.update(st='paid',pid=same,msg='');return
     pid='stk'+secrets.token_hex(5);rn=max([int(num(q.get('rno'))) for q in DB['payments'].values()]+[0])+1
     DB['payments'][pid]={'rno':rn,'forWhat':'Rent','tenantId':e['tid'],'amount':e['amount'],'date':str(datetime.datetime.fromtimestamp(e['ts'],TZ).date()),
@@ -1290,10 +1343,11 @@ def mp_check(k):
     if code==401 or 'token' in str(r.get('errorMessage','')).lower():MP_TOKEN[1]=0
     with LOCK:
         e=STK.get(k)
-        if not e or e.get('st')!='sent':return
+        if not e or e.get('st') not in('sent','unknown'):return
+        age=time.time()-e['ts']
         if rc=='0':mp_paid(k)
         elif rc and rc!='4999' and 'under processing' not in desc.lower():e.update(st='failed',msg=MP_MSG.get(rc) or desc or 'The payment did not go through.')
-        elif time.time()-e['ts']>MP_WAIT:e.update(st='unknown',msg='M-Pesa has not confirmed this payment yet. If the money left your M-Pesa, it will show here once your landlord records it.')
+        elif age>MP_WAIT:e.update(st='unknown',msg='M-Pesa has not confirmed this payment yet. If the money left your M-Pesa, do not pay again: it will show here once M-Pesa confirms it.',next=time.time()+(min(60,MP_WAIT) if age<1800 else 600))
         else:e['next']=time.time()+5
         mp_save()
 def mp_loop():
@@ -1302,10 +1356,14 @@ def mp_loop():
         try:
             with LOCK:
                 for e in STK.values():
-                    if e.get('st')=='sending' and time.time()-e['ts']>120:e.update(st='error',msg='No reply from Safaricom')
-                due=[k for k,e in STK.items() if e.get('st')=='sent' and e.get('next',0)<=time.time()]
+                    if e.get('st')=='sending' and time.time()-e['ts']>120:e.update(st='error',msg='No reply from Safaricom',unsure=True)
+                due=[k for k,e in STK.items() if e.get('cid') and e.get('next',0)<=time.time() and (e.get('st')=='sent' or e.get('st')=='unknown' and time.time()-e['ts']<86400)]
             for k in due:mp_check(k)
         except Exception as x:print('M-Pesa check error:',x,flush=True)
+def mp_open(tid=None):
+    """Prompts nobody has confirmed: the landlord should check them, and the tenant should not pay again yet."""
+    return sorted([dict(id=k,tid=e['tid'],amount=e['amount'],phone=e['phone'],ts=e['ts']) for k,e in STK.items()
+        if (e.get('st')=='unknown' or e.get('st')=='error' and e.get('unsure')) and not e.get('closed') and (tid is None or e['tid']==tid)],key=lambda x:-x['ts'])
 def mp_hello():
     miss=[k for k in MP_NEED if not MP[k]]
     if miss:
@@ -1327,21 +1385,54 @@ def mp_admin():
         why=('<br><small>'+E(e.get('msg'))+'</small>') if st in('failed','unknown','error') and e.get('msg') else ''
         rows+='<tr><td>%s<td>%s<br>%s<td class=n>%s<td>%s%s</tr>'%(datetime.datetime.fromtimestamp(e['ts'],TZ).strftime('%d %b %H:%M'),E(t.get('name','?')),E(tel_show(e.get('phone'))),money(e.get('amount',0)),E(lab),why)
     return h+('<h3>Recent M-Pesa prompts</h3><table><tr><th>When<th>Tenant<th class=n>KES<th>Result</tr>'+rows+'</table>' if rows else '')
+class TooLarge(Exception):pass
+class Path:
+    def __init__(s,p,temp=False):s.p,s.temp=p,temp
 class H(BaseHTTPRequestHandler):
+    timeout=30   # a phone that stops answering is let go
+    def log_message(s,*a):pass
     def send(s,body,code=200,type='text/html; charset=utf-8',hdr={}):
-        b=body if isinstance(body,bytes) else body.encode()
-        s.send_response(code)
-        for k,v in {'Content-Type':type,'Content-Length':len(b),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',**hdr}.items():s.send_header(k,str(v))
-        s.end_headers();s.wfile.write(b)
+        s.out=(code,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',**hdr},body if isinstance(body,(bytes,Path)) else body.encode())
+    def flush_out(s):
+        """Send the prepared answer. Runs after the records are free again, so a slow phone holds up nobody else."""
+        code,hdr,b=s.out;f=None
+        try:
+            if isinstance(b,Path):f=open(b.p,'rb');n=os.path.getsize(b.p)
+            else:f=io.BytesIO(b);n=len(b)
+            s.send_response(code)
+            for k,v in {**hdr,'Content-Length':n}.items():
+                for x in(v if isinstance(v,list) else [v]):s.send_header(k,str(x))
+            s.end_headers()
+            while True:
+                c=f.read(65536)
+                if not c:break
+                s.wfile.write(c)
+        except OSError:s.close_connection=True   # the phone went away
+        finally:
+            if f:f.close()
+            if isinstance(b,Path) and b.temp:
+                try:os.remove(b.p)
+                except OSError:pass
+    def handle_it(s,fn,*a):
+        s.out=None
+        try:fn(*a)
+        except TooLarge:s.js({'error':'That file is too large.'},413);s.close_connection=True
+        except Exception as x:
+            import traceback
+            print('Error on',s.command,s.path.split('?')[0],flush=True);traceback.print_exc()
+            if s.path.startswith(('/api/','/t/')):s.js({'error':'Something went wrong. Try again.'},500)
+            else:s.send(HEAD('Something went wrong')+'<body class="plain"><div class="login"><div class="card" style="max-width:380px"><h1 style="font-size:20px;margin:0 0 8px">Something went wrong</h1><div class="sub">Go back and try again.</div><a class="btn full" style="margin-top:14px" href="'+('/admin' if s.path.startswith('/admin') else '/')+'">Open the app</a></div></div></body></html>',500)
+        if s.out is None:s.send('',404)
+        s.flush_out()
     def js(s,o,code=200):s.send(json.dumps(o),code,'application/json')
     def go(s,to,cookie=None):s.send('',303,hdr={'Location':to,**({'Set-Cookie':cookie} if cookie else {})})
     def who(s):
         m=re.search(r'sid=([\w-]+)',s.headers.get('Cookie',''));x=SESS.get(m and m.group(1))
         return x[0] if x and x[1]>time.time() else None
-    def start(s,who,to):
+    def start(s,who,to,also=''):
         sid=secrets.token_urlsafe(32);SESS[sid]=(who,time.time()+43200)
         sec='; Secure' if s.headers.get('X-Forwarded-Proto')=='https' else ''
-        s.go(to,f'sid={sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200{sec}')
+        s.go(to,[f'sid={sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200{sec}']+([also+sec] if also else []))
     def tunnel(s):return bool(s.headers.get('Cf-Connecting-Ip') or s.headers.get('Cf-Ray'))  # came in through Cloudflare, not the house Wi-Fi
     def outside(s,p):
         """A request from the internet: True when it was answered (refused), False when the landlord may go on."""
@@ -1352,14 +1443,26 @@ class H(BaseHTTPRequestHandler):
             s.send('Turn on Cloudflare Access for this address first (Zero Trust > Access > Applications).',403,'text/plain; charset=utf-8');return True
         return False
     def body(s,limit=15_000_000):
-        n=int(s.headers.get('Content-Length') or 0)
-        if n>limit:raise ValueError('too large')
+        try:n=max(0,int(s.headers.get('Content-Length') or 0))
+        except ValueError:n=0
+        if n>limit:
+            left=min(n,40_000_000)   # read it away so the phone gets a proper answer
+            while left>0:
+                c=s.rfile.read(min(65536,left))
+                if not c:break
+                left-=len(c)
+            raise TooLarge()
         return s.rfile.read(n)
-    def do_GET(s):
+    def do_GET(s):s.handle_it(s.read_page)
+    def read_page(s):
         p=s.path.split('?')[0]
         if s.outside(p):return  # from the internet: the landlord app behind Cloudflare Access, nothing else
-        if not s.tunnel():remember_portal(s.headers.get('Host',''));HOST[0]=("https" if s.headers.get("X-Forwarded-Proto")=="https" else "http")+"://"+s.headers.get("Host","")
         u=s.who()
+        if u=='*' and not s.tunnel():remember_portal(s.headers.get('Host',''))
+        if p=='/api/backup.zip' and u=='*':
+            z=backup_zip()
+            with LOCK:DB['settings']['lastBackup']=now().isoformat(timespec='seconds');commit()
+            return s.send(Path(z,True),type='application/zip',hdr={'Content-Disposition':'attachment; filename="rent-backup-%s.zip"'%today()})
         with LOCK:
             tenant=u in DB['tenants']
             if p=='/manifest.webmanifest':return s.send(manifest(),type='application/manifest+json')
@@ -1404,7 +1507,7 @@ class H(BaseHTTPRequestHandler):
                 if m and DB['payments'].get(m[1],{}).get('tenantId')==u:return s.send(t_receipt(u,m[1]))
                 m=re.fullmatch(r'/t/file/(\w+)',p)
                 if m and m[1] in tenant_files(u) and os.path.exists(DATA+'/files/'+m[1]):
-                    raw=open(DATA+'/files/'+m[1],'rb').read();return s.send(raw,type=sniff(raw),hdr={'Content-Disposition':'inline'})
+                    return s.send(Path(DATA+'/files/'+m[1]),type=sniff_file(DATA+'/files/'+m[1]),hdr={'Content-Disposition':'inline'})
                 return s.send(tpage(u,'',"Not found",card('','<div class="empty">That page isn’t available.</div><a class="btn ghost full" href="/">Go home</a>')),404)
             if p=='/admin':
                 if u!='*':return s.send(admin_login())
@@ -1413,15 +1516,12 @@ class H(BaseHTTPRequestHandler):
             if p=='/admin/pins':return s.send(pins_page())
             if p=='/api/db':return s.js(DB)
             if p=='/api/rewards':return s.js(rewards_due())
-            if p=='/api/backup.zip':
-                z=backup_zip();DB['settings']['lastBackup']=now().isoformat(timespec='seconds');commit()
-                return s.send(z,type='application/zip',hdr={'Content-Disposition':'attachment; filename="rent-backup-%s.zip"'%today()})
+            if p=='/api/stk':return s.js(mp_open())
             m=re.fullmatch(r'/admin/statement/([\w.~:@+-]+)',p)
             if m and m[1] in DB['tenants']:return s.send(admin_statement(m[1],parse_qs(s.path.split('?',1)[1]) if '?' in s.path else {}))
             m=re.fullmatch(r'/_blob/(\w+)',p)
             if m and os.path.exists(DATA+'/files/'+m[1]):
-                raw=open(DATA+'/files/'+m[1],'rb').read()
-                return s.send(raw,type=sniff(raw))
+                return s.send(Path(DATA+'/files/'+m[1]),type=sniff_file(DATA+'/files/'+m[1]))
             s.send('Not found',404)
     def tenant_request(s,u,raw):
         if u not in DB['tenants']:return s.js({'error':'Please log in again'},401)
@@ -1462,13 +1562,14 @@ class H(BaseHTTPRequestHandler):
             if any(e.get('st') in('sending','sent') and time.time()-e['ts']<60 for e in mine):return s.js({'error':'A prompt was just sent. Answer it on the phone, or try again in a minute.'},409)
             if len([e for e in mine if time.time()-e['ts']<3600])>=5:return s.js({'error':'Too many prompts in the last hour. Wait a while, or pay using the steps below.'},429)
             k=secrets.token_hex(8);STK[k]={'tid':u,'amount':int(a),'phone':phone,'ts':time.time(),'st':'sending'};mp_save()
+        unsure=False
         try:r=mp_push(u,int(a),phone);err=''
-        except OSError as x:r=None;err='net';print('M-Pesa prompt could not reach Safaricom:',x,flush=True)
+        except OSError as x:r=None;err='net';unsure='timed out' in str(x).lower();print('M-Pesa prompt could not reach Safaricom:',x,flush=True)
         except Exception as x:r=None;err=str(x)[:300];print('M-Pesa prompt refused:',err,flush=True)
         with LOCK:
             e=STK[k]
             if r:e.update(st='sent',cid=r['CheckoutRequestID'],next=time.time()+8);mp_save();return s.js({'id':k})
-            e.update(st='error',msg='Could not reach Safaricom' if err=='net' else err);mp_save()
+            e.update(st='error',msg='Could not reach Safaricom' if err=='net' else err,**({'unsure':True} if unsure else {}));mp_save()
         if err=='net':return s.js({'error':'Could not reach M-Pesa just now. Try again in a minute, or pay using the steps below.'},502)
         if re.search('phone|partya|msisdn',err,re.I):return s.js({'error':'That number cannot get M-Pesa prompts. Check it and try again.'},400)
         return s.js({'error':'M-Pesa did not accept the request. Try again later, or pay using the steps below.'},502)
@@ -1512,6 +1613,7 @@ class H(BaseHTTPRequestHandler):
                 ins=DB['inspections'].get(i)
                 if not ins or ins.get('tenantId')!=u:return s.js({'error':'Not found'},404)
                 if ins.get('status')!='sent':return s.js({'error':'This report has already been answered.'},409)
+                if str(f.get('v') or '')!=str(ins.get('sentAt') or ''):return s.js({'error':'Your landlord changed this report. Check it again.','reload':True},409)
                 kind='move-out' if ins.get('kind')=='out' else 'move-in'
                 if action=='question':
                     if not text:return s.js({'error':'Say what is wrong, then tap Question it'},400)
@@ -1534,6 +1636,7 @@ class H(BaseHTTPRequestHandler):
             if what=='damage':
                 d=r.get('damage') or {};what_=kes(num(d.get('share')))+' ('+(r.get('cat') or 'repair')+')'
                 if d.get('status')!='awaiting':return s.js({'error':'This charge has already been answered.'},409)
+                if str(f.get('v') or '')!=dmg_v(d):return s.js({'error':'Your landlord changed this charge. Check it again.','reload':True},409)
                 if action=='question':
                     if not text:return s.js({'error':'Say why you disagree, then tap Question it'},400)
                     d.update(status='questioned',question=text,qAt=at);r.setdefault('updates',[]).append({'at':at,'status':'question','note':text,'by':'tenant'})
@@ -1581,7 +1684,7 @@ class H(BaseHTTPRequestHandler):
             if k:
                 e=STK[k];rc=str(cb.get('ResultCode'));code=str(items.get('MpesaReceiptNumber') or '').upper()
                 if rc=='0' and re.fullmatch(r'[A-Z0-9]{8,12}',code) and int(num(items.get('Amount')))==e['amount']:e['code']=code;mp_paid(k,code)
-                elif rc!='0' and e.get('st')=='sent':e.update(st='failed',msg=MP_MSG.get(rc) or str(cb.get('ResultDesc') or 'The payment did not go through.'))
+                elif rc!='0' and e.get('st') in('sent','unknown'):e.update(st='failed',msg=MP_MSG.get(rc) or str(cb.get('ResultDesc') or 'The payment did not go through.'))
                 mp_save()
         return s.js({'ResultCode':0,'ResultDesc':'Accepted'})
     def write(s,method):
@@ -1592,16 +1695,29 @@ class H(BaseHTTPRequestHandler):
         if s.outside(p):return
         if p in('/login','/admin/login'):
             f={k:v[0] for k,v in parse_qs(raw.decode()).items()};admin=p=='/admin/login'
-            keys=[ip,'admin' if admin else p9(f.get('phone'))]
+            acct='admin' if admin else p9(f.get('phone'));t0=time.time();ck='dv_a' if admin else 'dv_t'
+            m=re.search(ck+r'=([\w-]{20,})',s.headers.get('Cookie',''));dev=hashlib.sha256(m[1].encode()).hexdigest() if m else ''
+            page=lambda msg,code:s.send(admin_login(msg) if admin else tenant_login(msg,safe_next(f.get('next',''))),code)
             with LOCK:
-                if any(len([x for x in FAIL.get(k,[]) if x>time.time()-900])>=(30 if k==ip else 5) for k in keys):return s.send(admin_login('Too many tries. Wait 15 minutes and try again.') if admin else tenant_login('Too many tries. Wait 15 minutes and try again.'),429)
-                if admin:
-                    if hmac.compare_digest(hp(f.get('password',''),ADMIN['salt']),ADMIN['hash']):return s.start('*','/admin')
-                else:
-                    for tid,t in DB['tenants'].items():
-                        if can_login(t) and p9(t.get('phone'))==keys[1] and tid in PINS and pin_ok(tid,f.get('pin','')):return s.start(tid,safe_next(f.get('next','')))
-                for k in keys:FAIL.setdefault(k,[]).append(time.time())
-            return s.send(admin_login('Wrong password') if admin else tenant_login('Wrong phone number or PIN',safe_next(f.get('next',''))))
+                known=DEV.get(dev,{}).get('a')==acct
+                # a phone that has logged in here before has its own count, so nobody else can lock it out
+                keys=[('d:'+dev,5)] if known else [('i:'+ip+':'+acct,5),('i:'+ip,30),('a:'+acct,20)]
+                for k in [k for k,v in FAIL.items() if not v or v[-1]<t0-900]:FAIL.pop(k,None)
+                if any(len([x for x in FAIL.get(k,[]) if x>t0-900])>=n for k,n in keys):return page('Too many tries. Wait 15 minutes and try again.'+('' if known else ' Or use a phone you have logged in with before.'),429)
+                for k,_ in keys:FAIL.setdefault(k,[]).append(t0)   # counted now, taken back below if it is right
+                C=[] if admin else [(tid,PINS[tid]) for tid,t in DB['tenants'].items() if can_login(t) and p9(t.get('phone'))==acct and tid in PINS]
+            if admin:who='*' if hmac.compare_digest(hp(f.get('password',''),ADMIN['salt']),ADMIN['hash']) else None
+            else:who=next((tid for tid,h in C if pin_match(h,f.get('pin',''))),None)
+            if not who:return page('Wrong password' if admin else 'Wrong phone number or PIN',200)
+            with LOCK:
+                for k,_ in keys:
+                    if t0 in FAIL.get(k,[]):FAIL[k].remove(t0)
+                    if k[:2]=='d:' or k.endswith(':'+acct) and k[:2]=='i:':FAIL.pop(k,None)
+                tok=m[1] if known else secrets.token_urlsafe(32)
+                DEV[hashlib.sha256(tok.encode()).hexdigest()]={'a':acct,'ts':time.time()}
+                for k in sorted([k for k,v in DEV.items() if v['a']==acct],key=lambda k:-DEV[k]['ts'])[10:]:DEV.pop(k)
+                save('devices.json',DEV)
+            return s.start(who,'/admin' if admin else safe_next(f.get('next','')),'%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000'%(ck,tok))
         if p=='/t/request' and method=='POST':return s.tenant_request(u,raw)
         if p=='/t/pay' and method=='POST':return s.tenant_pay(u,raw)
         if p in('/t/req','/t/act','/t/pin','/t/whatsapp') and method=='POST':
@@ -1623,6 +1739,10 @@ class H(BaseHTTPRequestHandler):
                 i=secrets.token_hex(16)
                 with open(DATA+'/files/'+i,'wb') as fh:fh.write(raw)
                 return s.js({'id':i,'contentType':s.headers.get('Content-Type'),'sizeBytes':len(raw)})
+            m=re.fullmatch(r'/api/stk/(\w+)',p)
+            if m and method=='POST':
+                if m[1] in STK:STK[m[1]]['closed']=True;mp_save()
+                return s.js({})
             m=re.fullmatch(r'/api/file/(\w+)',p)
             if m and method=='DELETE':
                 if os.path.exists(DATA+'/files/'+m[1]):os.remove(DATA+'/files/'+m[1])
@@ -1636,9 +1756,9 @@ class H(BaseHTTPRequestHandler):
                 else:DB[c].pop(i,None)
             else:return s.js({},404)
             commit();s.js({})
-    def do_POST(s):s.write('POST')
-    def do_PUT(s):s.write('PUT')
-    def do_DELETE(s):s.write('DELETE')
+    def do_POST(s):s.handle_it(s.write,'POST')
+    def do_PUT(s):s.handle_it(s.write,'PUT')
+    def do_DELETE(s):s.handle_it(s.write,'DELETE')
 def set_password(pw):
     global ADMIN
     salt=secrets.token_hex(16);ADMIN={'salt':salt,'hash':hp(pw,salt)};save('admin.json',ADMIN)
