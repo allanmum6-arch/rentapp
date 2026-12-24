@@ -9,6 +9,48 @@ ROOT=os.path.dirname(os.path.abspath(__file__));PORT=int(os.environ.get('PORT') 
 DATA=os.path.abspath(os.path.expanduser(os.environ.get('RENT_DATA') or ROOT+'/data'))
 try:os.makedirs(DATA+'/files',exist_ok=True);os.makedirs(DATA+'/backup',exist_ok=True)
 except OSError as e:raise SystemExit('Cannot use the records folder %s (%s). Set RENT_DATA to a folder the app can write to.'%(DATA,e))
+def claim_port():
+    """After an update Homedroid can lose track of the older copy of this app, which keeps the port, so the new copy cannot start
+    ("Address in use"). Stop that older copy (same server.py, same port) and carry on. Other programs are never touched."""
+    import socket,signal
+    def busy():
+        k=socket.socket()
+        try:k.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);k.bind(('0.0.0.0',PORT));return False
+        except OSError:return True
+        finally:k.close()
+    if not busy():return
+    me=os.path.realpath(__file__);mine=[];other=[]
+    try:pids=[int(x) for x in os.listdir('/proc') if x.isdigit()]
+    except OSError:pids=[]
+    for pid in pids:
+        if pid in(os.getpid(),os.getppid()):continue
+        try:
+            args=[x.decode('utf-8','replace') for x in open('/proc/%d/cmdline'%pid,'rb').read().split(b'\0')]
+            scr=[x for x in args[1:6] if x.endswith('server.py')]
+            if not scr:continue
+            cwd=os.readlink('/proc/%d/cwd'%pid).replace(' (deleted)','')
+            try:env=dict(x.split('=',1) for x in open('/proc/%d/environ'%pid,'rb').read().decode('utf-8','replace').split('\0') if '=' in x)
+            except OSError:env={}
+            if int(env.get('PORT') or 8910)!=PORT:continue
+        except (OSError,ValueError):continue
+        p=os.path.realpath(os.path.join(cwd,scr[0]))
+        (mine if p==me else other).append((pid,p))
+    if not mine:
+        if other:raise SystemExit('Port %d is used by another copy of the rent app (%s). Stop or delete that copy in Homedroid, then restart this one.'%(PORT,other[0][1]))
+        raise SystemExit('Port %d is used by another program. Stop that program, or set PORT to a free port (for example 8911), then restart.'%PORT)
+    for pid,_ in mine:
+        print('An older copy of the rent app (process %d) still holds port %d. Stopping it.'%(pid,PORT),flush=True)
+        try:os.kill(pid,signal.SIGTERM)
+        except OSError:pass
+    for i in range(60):
+        time.sleep(.25)
+        if not busy():print('Port %d is free again.'%PORT,flush=True);return
+        if i==40:
+            for pid,_ in mine:
+                try:os.kill(pid,signal.SIGKILL)
+                except OSError:pass
+    raise SystemExit('Port %d is still busy. Restart the phone, then start the app again.'%PORT)
+if __name__=='__main__':claim_port()   # before the records are read, so nothing the older copy saved is missed
 COLS=['units','tenants','payments','charges','readings','expenses','notices','requests','inspections'];LOCK=threading.RLock();SESS={};FAIL={}
 def load(name,d):
     try:
@@ -1379,4 +1421,8 @@ if __name__=='__main__':
         set_password(pw)
     print('Records kept in',DATA,flush=True)
     threading.Thread(target=mp_hello,daemon=True).start();threading.Thread(target=mp_loop,daemon=True).start()
+    import signal
+    def bye(sig,frm):threading.Thread(target=lambda:(LOCK.acquire(),os._exit(0)),daemon=True).start()  # when stopped, let a save in progress finish first
+    try:signal.signal(signal.SIGTERM,bye)
+    except (ValueError,OSError):pass
     print('Running on port',PORT,flush=True);ThreadingHTTPServer(('0.0.0.0',PORT),H).serve_forever()

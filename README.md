@@ -42,6 +42,10 @@ Environment variables:
 - To change the landlord password, edit `ADMIN_PASSWORD` and restart the deployment.
 - Records, PINs and passwords are never stored in this repository.
 
+## If the log says "Address in use"
+
+Another program already holds the port. After an update, Homedroid can lose track of the older copy of the app, which keeps running and holds the port. The app now finds that older copy (same `server.py`, same port), stops it and starts normally; the log says *An older copy of the rent app … Stopping it*. If something else holds the port, the log says what, and the app leaves it alone: stop that program, or set `PORT` to a free port. If it still won't start, restart the phone.
+
 ## Opening the landlord app away from home (optional)
 
 Tenants always use the house Wi-Fi. To open the landlord app from anywhere, it goes through your Cloudflare Tunnel with Cloudflare Access in front:
