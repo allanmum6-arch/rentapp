@@ -324,6 +324,8 @@ function vMore(){
   <div class="small muted" style="margin-top:4px">Placeholders: {name} {unit} {balance} {month} {pay}</div>
   <label style="display:flex;gap:8px;align-items:flex-start;color:var(--ink);margin-top:14px"><input type="checkbox" id="s_wa" style="width:auto;margin-top:3px" ${st.waAuto!==false?'checked':''}> One tap sends both: it saves the update in the tenant’s app and opens WhatsApp with the message ready</label>
   <label>Receipt footer</label><input id="s_foot" value="${esc(st.receiptFooter)}">
+  <div class="two"><div><label>Wi-Fi network name</label><input id="s_wifi" value="${esc(st.wifiName||'')}" placeholder="The hotspot’s name"></div><div><label>Wi-Fi login page (optional)</label><input id="s_wlogin" inputmode="url" autocapitalize="off" spellcheck="false" value="${esc(st.wifiLogin||'')}" placeholder="http://…"></div></div>
+  <div class="small muted" style="margin-top:2px">Each tenant’s Wi-Fi login goes in their details (People → tenant → Edit).</div>
   <label>Bluetooth printer paper width</label><select id="s_paper"><option value="58" ${num(st.paper)!==80?'selected':''}>58 mm (small, most common)</option><option value="80" ${num(st.paper)===80?'selected':''}>80 mm (wide)</option></select>
   <div class="small muted" style="margin-top:4px">To print: install a Bluetooth printing app (on Android, <b>RawBT</b> from Play Store works with most thermal printers), pair the printer, then use “Print (Bluetooth)” on a receipt and share the image to that app.</div>
   <div class="foot" style="justify-content:flex-start;margin-top:12px"><button class="btn p" onclick="App.saveSettings()">Save settings</button></div></div>
@@ -798,6 +800,8 @@ function tenantForm(id,unitId){
   ${id?`<label>Move-out date (leave blank if still living there)</label><input id="t_out" type="date" value="${esc(t.moveOut||'')}">`:''}
   <div class="two"><div><label>ID number</label><input id="t_id" value="${esc(t.idNo||'')}"></div><div><label>Next of kin name</label><input id="t_kn" value="${esc(t.kinName||'')}"></div></div>
   <label>Next of kin phone</label><input id="t_kp" inputmode="tel" value="${esc(t.kinPhone||'')}">
+  <div class="two"><div><label>Wi-Fi username</label><input id="t_wu" autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(t.wifiUser||'')}" placeholder="optional"></div><div><label>Wi-Fi password</label><input id="t_wp" autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(t.wifiPass||'')}" placeholder="optional"></div></div>
+  <div class="small muted" style="margin-top:2px">Shown on the tenant’s Me page with copy buttons, so they never lose it.</div>
   <label>Notes</label><input id="t_notes" value="${esc(t.notes)}" placeholder="Anything else">
   <p class="small muted">Rent is charged in full on the 1st of each month from the move-in month.</p>
   <div class="foot">${id?`<button class="btn d" onclick="App.delTenant('${id}')">Delete</button>`:''}<button class="btn" onclick="App.close()">Cancel</button><button class="btn p" onclick="App.saveTenant('${id||''}')">Save</button></div>`);
@@ -809,7 +813,7 @@ async function saveTenant(id){
   const old=id?S.tenants[id]:{};
   let base=old;const newRent=num(v('t_rent'));
   if(id&&newRent!==num(old.rent)){base=withRent(old,newRent,v('t_from')||CUR)}
-  const obj={...base,name,phone:v('t_phone'),altPhone:v('t_alt'),unitId:v('t_unit'),rent:id?base.rent:newRent,deposit:num(v('t_dep')),moveIn:v('t_in'),opening:num(v('t_open')),notes:v('t_notes'),idNo:v('t_id'),kinName:v('t_kn'),kinPhone:v('t_kp'),updated:Date.now()};
+  const obj={...base,name,phone:v('t_phone'),altPhone:v('t_alt'),unitId:v('t_unit'),rent:id?base.rent:newRent,deposit:num(v('t_dep')),moveIn:v('t_in'),opening:num(v('t_open')),notes:v('t_notes'),idNo:v('t_id'),kinName:v('t_kn'),kinPhone:v('t_kp'),wifiUser:v('t_wu'),wifiPass:v('t_wp'),updated:Date.now()};
   if(id)obj.moveOut=v('t_out')||'';
   if(await put('tenants',id||uid('t'),obj)){close();toast('Tenant saved')}
 }
@@ -1311,7 +1315,7 @@ async function saveSms(){
 }
 
 /* ---------- settings & export ---------- */
-function saveSettings(){putSettings({name:v('s_name')||'Rent Collection',address:v('s_addr'),phone:v('s_phone'),pin:v('s_pin'),dueDay:Math.min(28,Math.max(1,num(v('s_due'))||5)),collector:v('s_coll'),rentCycle:v('s_cycle')||'movein',penaltyAmt:num(v('s_pen')),penaltyGrace:Math.max(0,num(v('s_pend'))),taxRate:document.getElementById('s_tax')&&v('s_tax')!==''?num(v('s_tax')):7.5,payName:v('s_payn'),payNo:v('s_payno'),paper:num(v('s_paper'))||58,waterRate:num(document.getElementById('s_wr')?v('s_wr'):S.settings.waterRate),elecRate:num(document.getElementById('s_er')?v('s_er'):S.settings.elecRate),garbage:num(document.getElementById('s_gb')?v('s_gb'):S.settings.garbage),pay:v('s_pay'),reminder:v('s_rem')||DEFAULTS.reminder,receiptFooter:v('s_foot'),waAuto:document.getElementById('s_wa')?document.getElementById('s_wa').checked:S.settings.waAuto!==false})}
+function saveSettings(){putSettings({name:v('s_name')||'Rent Collection',address:v('s_addr'),phone:v('s_phone'),pin:v('s_pin'),dueDay:Math.min(28,Math.max(1,num(v('s_due'))||5)),collector:v('s_coll'),rentCycle:v('s_cycle')||'movein',penaltyAmt:num(v('s_pen')),penaltyGrace:Math.max(0,num(v('s_pend'))),taxRate:document.getElementById('s_tax')&&v('s_tax')!==''?num(v('s_tax')):7.5,payName:v('s_payn'),payNo:v('s_payno'),paper:num(v('s_paper'))||58,waterRate:num(document.getElementById('s_wr')?v('s_wr'):S.settings.waterRate),elecRate:num(document.getElementById('s_er')?v('s_er'):S.settings.elecRate),garbage:num(document.getElementById('s_gb')?v('s_gb'):S.settings.garbage),pay:v('s_pay'),reminder:v('s_rem')||DEFAULTS.reminder,receiptFooter:v('s_foot'),wifiName:v('s_wifi'),wifiLogin:v('s_wlogin'),waAuto:document.getElementById('s_wa')?document.getElementById('s_wa').checked:S.settings.waAuto!==false})}
 const csvq=s=>{s=String(s??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
 function exportBalances(){
   const rows=[['Tenant','Unit','Phone','Rent','Paid '+mLabel(CUR),'Balance','Status']];

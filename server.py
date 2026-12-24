@@ -230,6 +230,13 @@ main>.card:nth-of-type(2){animation-delay:.06s}main>.card:nth-of-type(3){animati
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 16px;border-radius:14px;border:0;background:var(--pri);color:var(--on-pri);font:inherit;font-weight:800;text-decoration:none;cursor:pointer}
 .btn:disabled{opacity:.6}
 .btn.ghost{background:var(--soft);color:var(--pri)}.btn.wa{background:#25d366;color:#05230f}.btn.out{background:var(--red-bg);color:var(--red)}.btn.full{width:100%}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:13.5px;border-radius:11px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.chip{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:8px 13px;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer}
+.chip.on{border-color:var(--pri);background:var(--soft);color:var(--pri)}
+.usenote{font-size:13.5px;color:var(--mute);margin:8px 0 6px;display:grid;gap:3px}.usenote b{color:var(--ink)}
+.wfrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.h+.wfrow{border-top:0;padding-top:2px}
+.wfv{font-weight:800;font-size:17px;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .btns{display:flex;gap:8px;flex-wrap:wrap}.btns>*{flex:1}
 .paybox{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--soft);border-radius:16px;padding:12px 14px}
 .paybox .no{font-family:ui-monospace,Menlo,Consolas,"Roboto Mono",monospace;font-size:22px;font-weight:800;letter-spacing:.04em}
@@ -312,7 +319,7 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--mute);margin:10
 TJS="""<script>(()=>{const toast=m=>{let e=document.querySelector('.toast');if(!e){e=document.createElement('div');e.className='toast';e.setAttribute('role','status');document.body.appendChild(e)}e.textContent=m;clearTimeout(e._t);e._t=setTimeout(()=>e.remove(),2400)};window.toast=toast;
 const openWA=u=>{let w=null;try{w=window.open(u,'_blank')}catch(e){}if(w){try{w.opener=null}catch(e){}return true}return false};window.openWA=openWA;
 const waSheet=(u,after)=>{const d=document.createElement('div');d.className='washeet';d.innerHTML='<div class="card"><div class="h">Tell your landlord on WhatsApp</div><a class="btn wa full" target="_blank" rel="noopener">Open WhatsApp</a><button class="btn ghost full" type="button" style="margin-top:8px">Not now</button></div>';const a=d.querySelector('a');a.href=u;document.body.appendChild(d);const done=()=>{d.remove();if(after)after()};a.addEventListener('click',()=>setTimeout(done,600));d.querySelector('button').addEventListener('click',done)};window.waSheet=waSheet;
-document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-copy]');if(!b)return;const t=b.dataset.copy;let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){}if(!ok){const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();try{ok=document.execCommand('copy')}catch(e){}a.remove()}toast(ok?'Copied '+t:'Long-press the number to copy it')});
+document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-copy]');if(!b)return;const t=b.dataset.copy;let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){}if(!ok){const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();try{ok=document.execCommand('copy')}catch(e){}a.remove()}toast(ok?'Copied '+(b.dataset.label||t):'Long-press it to copy')});
 const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 document.querySelectorAll('[data-count]').forEach(el=>{const v=+el.dataset.count;if(rm||!v){el.textContent=v.toLocaleString('en-KE');return}const t0=performance.now();const f=n=>{const k=Math.min(1,(n-t0)/850);el.textContent=Math.round(v*(1-Math.pow(1-k,3))).toLocaleString('en-KE');if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)});
 requestAnimationFrame(()=>requestAnimationFrame(()=>document.querySelectorAll('.bar i[data-w]').forEach(i=>i.style.width=i.dataset.w+'%')));
@@ -343,6 +350,7 @@ ICON={'home':'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"
 'back':'<path d="M15 18l-6-6 6-6"/>',
 'chev':'<path d="M9 18l6-6-6-6"/>',
 'key':'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M18 5l2 2"/>',
+'wifi':'<path d="M2 8.8a15 15 0 0 1 20 0M5 12.4a10 10 0 0 1 14 0M8.5 15.9a5 5 0 0 1 7 0"/><circle cx="12" cy="19.4" r="1.1" fill="currentColor"/>',
 'shield':'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
 'dots':'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
 'toilet':'<path d="M5 4h14v6a7 7 0 0 1-14 0z"/><path d="M9 20h6M12 17v3"/>',
@@ -414,20 +422,27 @@ def pay_card(t,due=0):
     manual=''
     if has:manual=('<div class="paybox"><div><div class="sub">'+E(label)+'</div><div class="no">'+E(no)+'</div>'+('<div class="sub">'+E(extra)+'</div>' if extra else '')+'</div>'
                    +(('<button class="btn" type="button" data-copy="'+E(no)+'">'+ico('copy',18)+'Copy</button>') if no else '')+'</div>')
-    if not stk:return card(ico('wallet')+'How to pay',manual)
-    amt=str(int(-(-due//1))) if due>0 else ''
-    form=('<form id="stk" novalidate><div class="stkhead"><span class="ic ok">'+ico('phone',20)+'</span><div><div style="font-weight:800">Pay with an M-Pesa prompt</div>'
-          '<div class="sub">We send a pop-up to the phone. Enter your M&#8209;Pesa PIN there and you are done.</div></div></div>'
+    hint='<div class="sub" style="margin-top:8px">Pay any amount, any time: it all counts toward your rent.</div>'
+    if not stk:return card(ico('wallet')+'How to pay',manual+hint)
+    amt=str(int(-(-due//1))) if due>0 else '';C=[]
+    if due>0:
+        d=int(amt);hf=int(-(-d//20)*10);C=[('All',d)]+([('Half',hf)] if 0<hf<d else [])+[('',x) for x in(1000,500) if x<d and x!=hf]
+    elif not t.get('moveOut'):
+        r=int(rent_for(t,nxt(today().strftime('%Y-%m'))) or 0);C=([('Next month',r)] if r>0 else [])+[('',x) for x in(1000,500) if x!=r]
+    chips=('<div class="chips" role="group" aria-label="Choose an amount">'+''.join('<button type="button" class="chip" data-amt="%d">%s</button>'%(a,((E(l)+' · ') if l else '')+'KES '+money(a)) for l,a in C)+'</div>' if C else '')+hint
+    form=('<form id="stk" novalidate><div class="stkhead"><span class="ic ok">'+ico('phone',20)+'</span><div><div style="font-weight:800">'+('Pay with an M-Pesa prompt' if due>0 else 'Pay ahead with an M-Pesa prompt')+'</div>'
+          '<div class="sub">We send a pop-up to the phone. Enter your M&#8209;Pesa PIN there and you are done.</div></div></div>'+chips+'<div style="height:10px"></div>'
           '<div class="two"><div><label class="f" for="stk_amt">Amount (KES)</label><input id="stk_amt" type="text" inputmode="numeric" autocomplete="off" maxlength="9" value="'+amt+'" placeholder="e.g. 5000"></div>'
           '<div><label class="f" for="stk_tel">M-Pesa number</label><input id="stk_tel" type="tel" autocomplete="tel" maxlength="16" value="'+E(tel_show(msisdn(t.get('phone'))) or t.get('phone') or '')+'" placeholder="07XX XXX XXX"></div></div>'
           '<button class="btn full" type="submit" style="margin-top:12px">'+ico('send',18)+'<span>Send M-Pesa prompt</span></button></form>'
           '<div id="stk_st" class="stkst" role="status" aria-live="polite" hidden></div>')
     js=STKJS.replace('__ICO__',json.dumps({'wait':ico('phone',34),'ok':ico('check',38),'bad':ico('x',34),'warn':ico('clock',34)})).replace('__WAIT__',str(MP_WAIT+40))
     return card(ico('wallet')+'Pay with M-Pesa',form+('<div class="or"><span>or pay yourself</span></div>'+manual if manual else ''))+js
-STKJS=r"""<script>(()=>{const f=document.getElementById('stk');if(!f)return;const st=document.getElementById('stk_st'),b=f.querySelector('button'),lbl=b.innerHTML,ICO=__ICO__;
+STKJS=r"""<script>(()=>{const f=document.getElementById('stk');if(!f)return;const st=document.getElementById('stk_st'),b=f.querySelector('button[type=submit]'),lbl=b.innerHTML,ICO=__ICO__;
 const fmt=n=>Number(n).toLocaleString('en-KE'),esc=x=>String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const view=(tone,title,text,btns)=>{st.innerHTML='<div class="ring '+tone+'">'+ICO[tone]+'</div><h3>'+title+'</h3><div class="sub">'+text+'</div>'+(btns?'<div class="btns" style="margin-top:16px">'+btns+'</div>':'');st.hidden=false;f.hidden=true};
 const reset=()=>{st.hidden=true;f.hidden=false;b.disabled=false;b.innerHTML=lbl};
+f.addEventListener('click',e=>{const c=e.target.closest('[data-amt]');if(!c)return;document.getElementById('stk_amt').value=c.dataset.amt;f.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===c))});
 st.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(!a)return;if(a.dataset.act==='again')reset();else location.reload()});
 f.addEventListener('submit',async ev=>{ev.preventDefault();const amount=document.getElementById('stk_amt').value.replace(/[\s,]/g,''),phone=document.getElementById('stk_tel').value.trim();
 if(!/^\d+$/.test(amount)||+amount<1){toast('Enter the amount in whole shillings');return}
@@ -446,6 +461,25 @@ if(j.st==='failed'||j.st==='error')return end('bad','Not paid',esc(j.msg||'The p
 if(j.st==='unknown'||Date.now()-t0>__WAIT__*1000)return end('warn','Not confirmed yet',esc(j.msg||'Check your M-Pesa messages. If the money left your M-Pesa, it will show here once your landlord records it.'),'<button class="btn ghost" type="button" data-act="done">OK</button>');
 setTimeout(poll,3000)};
 setTimeout(poll,4000)};})();</script>"""
+def unitsf(v):return ('%.1f'%v).rstrip('0').rstrip('.')
+def bldg_avg(m,k):
+    """Average use of the houses that have a reading that month (needs 3 or more, so no single neighbour can be worked out)."""
+    V=[v for v in (used(reading(u,m),k) for u in DB['units']) if v]
+    return sum(V)/len(V) if len(V)>=3 else None
+TIPS={'w':'A dripping tap or a running toilet wastes a lot of water. Check them, or report a repair.',
+      'e':'Switch off the water heater and any sockets you are not using.'}
+def usage_note(uid,ms,k):
+    have=[(m,v) for m,v in ((m,used(reading(uid,m),k)) for m in ms) if v is not None]
+    if not have:return ''
+    m,v=have[-1];prev=have[-2][1] if len(have)>1 else None;avg=bldg_avg(m,k)
+    s='<b>'+ml(m).split()[0]+': '+unitsf(v)+' unit'+('' if v==1 else 's')+'</b>'
+    if prev is not None:
+        d=v-prev;s+=' · '+('same as the month before' if abs(d)<0.5 else unitsf(abs(d))+(' more' if d>0 else ' fewer')+' than the month before')
+    out=[s]
+    if avg is not None:
+        out.append('Building average: '+unitsf(round(avg,1))+' units'+(' · you used less than most houses 👍' if v<=avg*0.8 else ' · you used more than most houses' if v>=avg*1.25 else ''))
+    if (prev is not None and v>=prev*1.3 and v-prev>=2) or (avg is not None and v>=avg*1.25):out.append('<b>Tip:</b> '+E(TIPS[k]))
+    return '<div class="usenote">'+''.join('<div>'+x+'</div>' for x in out)+'</div>'
 def usage_card(t,cur):
     uid=t.get('unitId');mi=(t.get('moveIn') or '')[:7];ms=[];m=cur
     for _ in range(6):
@@ -457,7 +491,7 @@ def usage_card(t,cur):
         if not any(v for _,v in vals):continue
         mx=max(v or 0 for _,v in vals) or 1
         bars=''.join('<div><span class="v">%s</span><b class="%s" style="height:%dpx"></b><span>%s</span></div>'%('{:,.0f}'.format(v) if v is not None else '–',col,4+round((v or 0)/mx*78),mshort(m)) for m,v in vals)
-        out+='<div class="sub" style="display:flex;align-items:center;gap:6px;margin-top:6px;font-weight:700">'+ico(icon,16)+name+' — units used each month</div><div class="chart">'+bars+'</div>'
+        out+='<div class="sub" style="display:flex;align-items:center;gap:6px;margin-top:6px;font-weight:700">'+ico(icon,16)+name+' — units used each month</div><div class="chart">'+bars+'</div>'+usage_note(uid,ms,k)
     return card(ico('chart')+'Your water and electricity use',out) if out else ''
 def t_bills(tid):
     t=DB['tenants'][tid];cur=today().strftime('%Y-%m');mi=(t.get('moveIn') or '')[:7];L=ledger(tid)
@@ -614,6 +648,52 @@ def t_cameras(tid):
         rows+=('<a class="li" href="'+E(u)+'"'+('' if rtsp else ' target="_blank" rel="noopener noreferrer"')+'><span class="ic ok">'+ico('camera',20)+'</span><div class="grow"><div>'+E(c.get('name') or 'Camera')+'</div>'
                +'<div class="sub">'+('Opens in the VLC app' if rtsp else 'Opens the live video')+'</div></div><span class="chev">'+ico('chev',18)+'</span></a>')
     return tpage(tid,'home','Cameras',card(ico('camera')+'Compound cameras',rows or '<div class="empty">No cameras shared yet.</div>'),back='/')
+def next_due(t):
+    cur=today().strftime('%Y-%m');d=datetime.date.fromisoformat(due_date(t,cur))
+    return d if d>=today() else datetime.date.fromisoformat(due_date(t,nxt(cur)))
+def cal_text(t):
+    u=unit_label(t)
+    return ('Rent due'+(' - House '+u if u else ''),
+            'Rent '+kes(rent_for(t,today().strftime('%Y-%m')))+' plus bills. Pay in the rent app: '+portal_url()+'/pay')
+def ics_esc(x):return str(x).replace('\\','\\\\').replace(';','\\;').replace(',','\\,').replace('\n','\\n')
+def ics_line(x):
+    """Fold to 75 bytes a line, as calendars expect."""
+    out=[];cur=b''
+    for ch in x:
+        e=ch.encode()
+        if len(cur)+len(e)>(74 if out else 75):out.append(cur);cur=b''
+        cur+=e
+    out.append(cur)
+    return '\r\n '.join(p.decode() for p in out)
+def rent_ics(tid):
+    t=DB['tenants'][tid];d=next_due(t);title,det=cal_text(t);stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Rent app//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','BEGIN:VEVENT','UID:rent-'+tid+'@rent-app','DTSTAMP:'+stamp,
+       'DTSTART;VALUE=DATE:'+d.strftime('%Y%m%d'),'DTEND;VALUE=DATE:'+(d+datetime.timedelta(days=1)).strftime('%Y%m%d'),'RRULE:FREQ=MONTHLY;BYMONTHDAY=%d'%due_day(t),
+       'SUMMARY:'+ics_esc(title),'DESCRIPTION:'+ics_esc(det),'TRANSP:TRANSPARENT',
+       'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+ics_esc('Rent is due in 2 days'),'TRIGGER:-P1DT15H','END:VALARM',
+       'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+ics_esc('Rent is due today'),'TRIGGER:PT9H','END:VALARM','END:VEVENT','END:VCALENDAR']
+    return '\r\n'.join(ics_line(x) for x in L)+'\r\n'
+def cal_card(t):
+    if t.get('moveOut'):return ''
+    d=next_due(t);title,det=cal_text(t)
+    g=('https://calendar.google.com/calendar/render?action=TEMPLATE&text='+quote(title)+'&dates='+d.strftime('%Y%m%d')+'/'+(d+datetime.timedelta(days=1)).strftime('%Y%m%d')
+       +'&recur='+quote('RRULE:FREQ=MONTHLY;BYMONTHDAY=%d'%due_day(t))+'&details='+quote(det))
+    return ('<section class="card" id="cal"><div class="h">'+ico('calendar')+'Never miss rent day</div><div class="sub" style="margin-bottom:12px">Rent is due on the '+ordinal(due_day(t))
+            +' of every month. Add it to your phone’s calendar and it reminds you, even away from the house Wi-Fi.</div><div class="btns">'
+            '<a class="btn ghost" href="'+E(g)+'" target="_blank" rel="noopener">'+ico('calendar',18)+'Google Calendar</a>'
+            '<a class="btn ghost" href="/calendar.ics" download="rent-day.ics">'+ico('calendar',18)+'iPhone or other calendar</a></div></section>')
+def wifi_of(t):
+    u=(t.get('wifiUser') or '').strip();p=(t.get('wifiPass') or '').strip()
+    return (u,p) if (u or p) and not t.get('moveOut') else None
+def wifi_card(t):
+    w=wifi_of(t)
+    if not w:return ''
+    s=ST();login=(s.get('wifiLogin') or '').strip();net=(s.get('wifiName') or '').strip()
+    def row(k,v,cp):return ('<div class="wfrow"><div><div class="sub">'+k+'</div><div class="wfv">'+E(v)+'</div></div>'
+        +('<button class="btn ghost sm" type="button" data-copy="'+E(v)+'" data-label="'+k.lower()+'">'+ico('copy',16)+'Copy</button>' if cp else '')+'</div>')
+    rows=(row('Network',net,False) if net else '')+(row('Username',w[0],True) if w[0] else '')+(row('Password',w[1],True) if w[1] else '')
+    btn=('<a class="btn ghost full" style="margin-top:12px" href="'+E(login)+'">'+ico('wifi',18)+'Open the Wi-Fi login page</a>') if re.match(r'https?://\S+$',login) else ''
+    return '<section class="card" id="wifi"><div class="h">'+ico('wifi')+'Your Wi-Fi</div>'+rows+btn+'</section>'
 def hero_card(tid,t,b,cur,pay=True):
     s=ST();due=b['due'];total=b['total'];paid=b['paid'];dd=due_date(t,cur);days=(datetime.date.fromisoformat(dd)-today()).days;pr=promise(tid,cur)
     if due>0:
@@ -629,12 +709,17 @@ def hero_card(tid,t,b,cur,pay=True):
     h='<div class="row"><span class="sub" style="font-weight:700">'+amt_label+'</span><span class="pill '+tone+'">'+st+'</span></div>'
     h+='<div class="big">KES <span data-count="%d">%s</span></div>'%(round(amt),money(amt))
     h+='<div class="sub" style="display:flex;align-items:center;gap:6px;margin-top:4px">'+ico('clock',15)+E(when)+'</div>'
-    if total>0:h+='<div class="bar %s"><i data-w="%d"></i></div><div class="sub">Paid %s of %s this month</div>'%(tone,pct,kes(paid),kes(total))
+    nm=nxt(cur);nr=rent_for(t,nm)
+    if due<=0 and not t.get('moveOut') and nr>0:
+        ahead=max(0,-due);p2=max(0,min(100,round(ahead/nr*100)))
+        h+='<div class="bar ok"><i data-w="%d"></i></div><div class="sub">%s of %s put aside for %s rent</div>'%(p2,kes(ahead),kes(nr),ml(nm).split()[0])
+    elif total>0:h+='<div class="bar %s"><i data-w="%d"></i></div><div class="sub">Paid %s of %s this month</div>'%(tone,pct,kes(paid),kes(total))
     pen=num(s.get('penaltyAmt'))
     if due>0 and pen>0 and not pr:
         lastday=datetime.date.fromisoformat(dd)+datetime.timedelta(days=grace())
         if today()<=lastday:h+='<div class="late warn">Pay by '+dl(str(lastday))+' to avoid a '+kes(pen)+' late fee.</div>'
     if pay and due>0:h+='<a class="btn full" href="/pay" style="margin-top:14px">'+ico('wallet',18)+'Pay now</a>'
+    elif pay and due<=0 and not t.get('moveOut') and nr>0 and (mp_on() or pay_label(t)[1]):h+='<a class="btn ghost full" href="/pay" style="margin-top:14px">'+ico('wallet',18)+'Pay ahead</a>'
     return card('',h)
 A2HS=('<section class="card" id="a2hs" hidden><div class="h">'+ico('home')+'Keep this on your phone</div>'
       '<div class="sub" style="margin-bottom:10px">Add this page to your Home screen and it opens like an app — no typing next time.</div>'
@@ -652,14 +737,17 @@ def t_home(tid):
     news=[a for a in A if not a['act']][:6]
     if news:body+=card(ico('bell')+'New for you',''.join(alert_line(a,seen) for a in news))
     ph=p9(s.get('phone'));nt=live_notice(tid)
-    body+=card(ico('dots')+'Shortcuts',tiles([('wrench','Report a problem','/req/repair'),('door','Your notice','/requests#r-'+nt[0]) if nt else ('door','Give notice','/req/notice'),
-        ('file','Statement','/statement'),('phone','Call landlord','tel:+254'+ph) if len(ph)==9 else ('help','Ask a question','/req/question')]+([('camera','Compound cameras','/cameras','wide')] if cams_for(t) else [])))
+    T=[('wrench','Report a problem','/req/repair'),('door','Your notice','/requests#r-'+nt[0]) if nt else ('door','Give notice','/req/notice'),
+       ('file','Statement','/statement'),('phone','Call landlord','tel:+254'+ph) if len(ph)==9 else ('help','Ask a question','/req/question')]
+    T+=([('wifi','Wi-Fi login','/me#wifi')] if wifi_of(t) else [])+([('camera','Compound cameras','/cameras')] if cams_for(t) else [])
+    if len(T)%2:T[-1]=T[-1][:3]+('wide',)
+    body+=card(ico('dots')+'Shortcuts',tiles(T))
     body+=A2HS
     SEEN[tid]=time.time();save('seen.json',SEEN)
     return tpage(tid,'home',E(greet()+(', '+first if first else '')),body)
 def t_pay(tid):
     t=DB['tenants'][tid];cur=today().strftime('%Y-%m');L=ledger(tid);b=bill(tid,cur,L)
-    body=hero_card(tid,t,b,cur,pay=False)+pay_card(t,b['due'])
+    body=hero_card(tid,t,b,cur,pay=False)+pay_card(t,b['due'])+cal_card(t)
     P=sorted([(pid,p) for pid,p in DB['payments'].items() if p.get('tenantId')==tid],key=lambda x:(x[1].get('date',''),x[1].get('created',0)),reverse=True)
     tot=sum(num(p.get('amount')) for _,p in P)
     rows=''.join(line('check','ok',rno(p)+' · '+kes(num(p.get('amount'))),dl(p.get('date'))+' · '+(p.get('method') or '')+((' · '+p['ref']) if p.get('ref') else ''),'','/receipt/'+pid) for pid,p in P)
@@ -865,7 +953,7 @@ def t_me(tid):
     dd=due_day(t);pen=num(s.get('penaltyAmt'))
     kv=[('Moved in',dl(t.get('moveIn'))),('Rent',kes(rent_for(t,cur))+' a month'),('Rent due','On the '+ordinal(dd)+' of every month'),('Notice to leave',s.get('notice') or 'One (1) month, in writing')]
     if pen:kv.append(('Late fee',kes(pen)+' if unpaid %d days after the due date'%grace()))
-    ten='<div class="kv">'+''.join('<span>'+E(k)+'</span><span>'+E(v)+'</span>' for k,v in kv)+'</div>'
+    ten='<div class="kv">'+''.join('<span>'+E(k)+'</span><span>'+E(v)+'</span>' for k,v in kv)+'</div>'+('' if t.get('moveOut') else '<a class="btn ghost full" style="margin-top:12px" href="/pay#cal">'+ico('calendar',18)+'Add rent day to my calendar</a>')
     dep=num(t.get('deposit'));held=[r for _,r in reqs(tid) if (r.get('damage') or {}).get('via')=='deposit' and r['damage'].get('status') in('acknowledged','charged') and not r['damage'].get('applied')]
     dh='<div class="big" style="font-size:26px">'+kes(dep)+'</div><div class="sub">Refunded when you move out, less any unpaid rent, bills or damage.</div>'
     if held:dh+='<div class="sub" style="margin-top:8px;font-weight:700">To be taken from it:</div>'+''.join(line('alert','warn',r['damage'].get('reason') or r.get('cat') or 'Repair','',kes(num(r['damage'].get('share')))) for r in held)
@@ -888,7 +976,7 @@ def t_me(tid):
         '<div class="sub" style="margin-top:6px">4 to 6 digits. Your landlord will not see it.</div><button class="btn ghost full" style="margin-top:10px">Change PIN</button></form>')
     ph=p9(s.get('phone'));ll=s.get('landlord') or s.get('collector') or s.get('name') or 'Landlord'
     cont='<div style="font-weight:800">'+E(ll)+'</div>'+('<div class="sub" style="margin-bottom:10px">'+E(s.get('phone'))+'</div><div class="btns"><a class="btn ghost" href="tel:+254'+ph+'">'+ico('phone',18)+'Call</a><a class="btn wa" href="https://wa.me/254'+ph+'?text='+quote('Hello,\nThis is '+(t.get('name') or '')+' from House '+unit+'.\n')+'">'+ico('chat',18)+'WhatsApp</a></div>' if len(ph)==9 else '')
-    body=(card('',prof)+card(ico('home')+'Your tenancy',ten)+card(ico('wallet')+'Your deposit',dh)
+    body=(card('',prof)+wifi_card(t)+card(ico('home')+'Your tenancy',ten)+card(ico('wallet')+'Your deposit',dh)
           +(card(ico('clipboard')+'Inspection reports',ins) if ins else '')
           +card(ico('file')+'Your documents',docs or '<div class="empty">No documents yet. Ask your landlord for a copy of your agreement.</div>')
           +msgs+pin+card(ico('phone')+'Your landlord',cont))
@@ -1156,7 +1244,7 @@ class H(BaseHTTPRequestHandler):
                 return s.js({'st':e.get('st'),'msg':e.get('msg',''),'amount':e.get('amount'),'receipt':'/receipt/'+e['pid'] if pay else '','rno':rno(pay) if pay else ''})
             if p=='/logout':
                 return s.go('/','sid=; Path=/; Max-Age=0')
-            if p in('/pay','/bills','/receipts','/repairs','/requests','/me','/statement','/cameras') or re.match(r'/(bill|receipt|t/file|req|inspection)/',p):
+            if p in('/pay','/bills','/receipts','/repairs','/requests','/me','/statement','/cameras','/calendar.ics') or re.match(r'/(bill|receipt|t/file|req|inspection)/',p):
                 if not tenant:return s.go('/?next='+quote(s.path,safe=''))
                 q=parse_qs(s.path.split('?',1)[1]) if '?' in s.path else {}
                 if p=='/pay':return s.send(t_pay(u))
@@ -1166,6 +1254,7 @@ class H(BaseHTTPRequestHandler):
                 if p=='/requests':return s.send(t_requests(u,(q.get('sent') or [''])[0],(q.get('wa') or [''])[0]=='1'))
                 if p=='/me':return s.send(t_me(u))
                 if p=='/cameras':return s.send(t_cameras(u))
+                if p=='/calendar.ics':return s.send(rent_ics(u),type='text/calendar; charset=utf-8',hdr={'Content-Disposition':'attachment; filename="rent-day.ics"'})
                 if p=='/statement':return s.send(t_statement(u,q))
                 if p=='/req/repair':return s.send(t_req_repair(u))
                 if p=='/req/notice':return s.send(t_req_notice(u))
