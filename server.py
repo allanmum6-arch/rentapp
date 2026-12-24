@@ -1447,7 +1447,7 @@ class H(BaseHTTPRequestHandler):
             f={k:v[0] for k,v in parse_qs(raw.decode()).items()};admin=p=='/admin/login'
             keys=[ip,'admin' if admin else p9(f.get('phone'))]
             with LOCK:
-                if any(len([x for x in FAIL.get(k,[]) if x>time.time()-900])>=5 for k in keys):return s.send(admin_login('Too many tries. Wait 15 minutes and try again.') if admin else tenant_login('Too many tries. Wait 15 minutes and try again.'),429)
+                if any(len([x for x in FAIL.get(k,[]) if x>time.time()-900])>=(30 if k==ip else 5) for k in keys):return s.send(admin_login('Too many tries. Wait 15 minutes and try again.') if admin else tenant_login('Too many tries. Wait 15 minutes and try again.'),429)
                 if admin:
                     if hmac.compare_digest(hp(f.get('password',''),ADMIN['salt']),ADMIN['hash']):return s.start('*','/admin')
                 else:
