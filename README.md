@@ -71,7 +71,7 @@ Five wrong tries lock that phone for 15 minutes. A phone that has logged in befo
 
 ## If the log says "Address in use"
 
-Another program already holds the port. After an update, Homedroid can lose track of the older copy of the app, which keeps running and holds the port. The app now finds that older copy (same `server.py`, same port), stops it and starts normally; the log says *An older copy of the rent app … Stopping it*. If something else holds the port, the log says what, and the app leaves it alone: stop that program, or set `PORT` to a free port. If it still won't start, restart the phone.
+Another program already holds the port. After an update, Homedroid can lose track of the older copy of the app, which keeps running and holds the port. The app finds that older copy (same port, and the same folder or the same records), stops it and starts normally; the log says *An older copy of the rent app … Stopping it*. A copy that keeps its records somewhere else is left alone, and the log names both records folders. If Homedroid has two deployments of the rent app, delete the older one. If something else holds the port, the log says what, and the app leaves it alone: stop that program, or set `PORT` to a free port. If it still won't start, restart the phone.
 
 ## Opening the landlord app away from home (optional)
 

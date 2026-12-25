@@ -14,7 +14,8 @@ try:os.chmod(DATA,0o700)
 except OSError:pass
 def claim_port():
     """After an update Homedroid can lose track of the older copy of this app, which keeps the port, so the new copy cannot start
-    ("Address in use"). Stop that older copy (same server.py, same port) and carry on. Other programs are never touched."""
+    ("Address in use"). Stop that older copy and carry on. It counts as an older copy when it runs server.py on the same port, from
+    the same folder or with the same records folder (two copies must never write the same records). Other programs are never touched."""
     import socket,signal
     def busy():
         k=socket.socket()
@@ -25,31 +26,47 @@ def claim_port():
     me=os.path.realpath(__file__);mine=[];other=[]
     try:pids=[int(x) for x in os.listdir('/proc') if x.isdigit()]
     except OSError:pids=[]
+    family={os.getpid()};up=os.getppid()   # whatever started this copy must not be stopped
+    while up>0 and up not in family:
+        family.add(up)
+        try:up=int(open('/proc/%d/stat'%up).read().rsplit(')',1)[1].split()[1])
+        except(OSError,ValueError,IndexError):break
     for pid in pids:
-        if pid in(os.getpid(),os.getppid()):continue
+        if pid in family:continue
         try:
             args=[x.decode('utf-8','replace') for x in open('/proc/%d/cmdline'%pid,'rb').read().split(b'\0')]
             scr=[x for x in args[1:6] if x.endswith('server.py')]
             if not scr:continue
             cwd=os.readlink('/proc/%d/cwd'%pid).replace(' (deleted)','')
             try:env=dict(x.split('=',1) for x in open('/proc/%d/environ'%pid,'rb').read().decode('utf-8','replace').split('\0') if '=' in x)
-            except OSError:env={}
-            if int(env.get('PORT') or 8910)!=PORT:continue
+            except OSError:env=None
+            if env is not None and int(env.get('PORT') or 8910)!=PORT:continue
         except (OSError,ValueError):continue
-        p=os.path.realpath(os.path.join(cwd,scr[0]))
-        (mine if p==me else other).append((pid,p))
+        p=os.path.realpath(os.path.join(cwd,scr[0]));d=(env or {}).get('RENT_DATA') or os.path.dirname(p)+'/data'
+        if d.startswith('~'):d=(env.get('HOME') or os.path.expanduser('~'))+d[1:]
+        same=env is not None and os.path.realpath(os.path.join(cwd,d))==os.path.realpath(DATA)
+        (mine if p==me or same else other).append((pid,p,d if env is not None else 'unknown'))
     if not mine:
-        if other:raise SystemExit('Port %d is used by another copy of the rent app (%s). Stop or delete that copy in Homedroid, then restart this one.'%(PORT,other[0][1]))
+        if other:
+            raise SystemExit('Port %d is used by another copy of the rent app (process %d, %s), which keeps its records in %s. This copy uses %s. Restart the phone. If the message comes back, delete the other copy in Homedroid, then restart this one.'%(PORT,*other[0],DATA))
         raise SystemExit('Port %d is used by another program. Stop that program, or set PORT to a free port (for example 8911), then restart.'%PORT)
-    for pid,_ in mine:
-        print('An older copy of the rent app (process %d) still holds port %d. Stopping it.'%(pid,PORT),flush=True)
+    if any(p!=me for _,p,_ in mine):
+        # two deployments with the same records would keep stopping each other: after 3 times in 10 minutes, leave the other one running
+        f=DATA+'/takeovers.json'
+        try:T=[t for t in json.load(open(f)) if 0<=time.time()-t<600]
+        except(OSError,ValueError,TypeError):T=[]
+        if len(T)>=3:raise SystemExit('Homedroid has two deployments of the rent app with the same records, and they keep stopping each other. Delete the older one (%s), then restart this one.'%[p for _,p,_ in mine if p!=me][0])
+        try:json.dump(T+[time.time()],open(f,'w'))
+        except OSError:pass
+    for pid,p,_ in mine:
+        print('An older copy of the rent app (process %d, %s) still holds port %d. Stopping it.'%(pid,p,PORT),flush=True)
         try:os.kill(pid,signal.SIGTERM)
         except OSError:pass
     for i in range(60):
         time.sleep(.25)
         if not busy():print('Port %d is free again.'%PORT,flush=True);return
         if i==40:
-            for pid,_ in mine:
+            for pid,_,_ in mine:
                 try:os.kill(pid,signal.SIGKILL)
                 except OSError:pass
     raise SystemExit('Port %d is still busy. Restart the phone, then start the app again.'%PORT)
