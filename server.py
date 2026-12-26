@@ -407,7 +407,7 @@ a{color:var(--pri)}
 .top .back{display:inline-flex;align-items:center;gap:4px;color:#fff;text-decoration:none;font-weight:700;font-size:14px;margin:-4px 0 6px -4px;padding:4px}
 main{position:relative;max-width:640px;margin:-52px auto 0;padding:0 14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:12px;box-shadow:var(--shadow);animation:up .5s both}
-main>.card:nth-of-type(2){animation-delay:.06s}main>.card:nth-of-type(3){animation-delay:.12s}main>.card:nth-of-type(4){animation-delay:.18s}main>.card:nth-of-type(5){animation-delay:.24s}main>.card:nth-of-type(n+6){animation-delay:.3s}
+.col>.card{animation-delay:.12s}main>.card:nth-of-type(2){animation-delay:.06s}main>.card:nth-of-type(3){animation-delay:.12s}main>.card:nth-of-type(4){animation-delay:.18s}main>.card:nth-of-type(5){animation-delay:.24s}main>.card:nth-of-type(n+6){animation-delay:.3s}
 @keyframes up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 .h{display:flex;align-items:center;gap:8px;font-weight:800;font-size:15.5px;margin:0 0 10px}
 .h .more{margin-left:auto;font-size:13px;font-weight:800;text-decoration:none;white-space:nowrap}
@@ -521,6 +521,36 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--mute);margin:10
 .photos{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.photos img{width:84px;height:84px;object-fit:cover;border-radius:10px;display:block}
 .slip.wide{max-width:640px}.st{width:100%;border-collapse:collapse;font-size:12px}.st th,.st td{padding:5px 3px;border-bottom:1px dashed #999;text-align:left;vertical-align:top}.st td:first-child{white-space:nowrap}.st .n{text-align:right;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.ring.ok path{stroke-dashoffset:0}}
+.wonly{display:none}.split{display:flex;flex-direction:column}.split .col{display:contents}
+/* ---- wide screens (a laptop): menu on top, the tenant's own door, two columns. Phones and small tablets keep the layout above ---- */
+@font-face{font-family:Onest;src:url(/onest.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:Bricolage;src:url(/bricolage.woff2) format('woff2');font-weight:200 800;font-display:swap}
+@media screen and (min-width:1024px) and (prefers-color-scheme:light){:root{--bg:#eff4f1;--ink:#10211a;--mute:#52635a;--line:#dde5e0}.card:not(.act):not(.okc){border-color:transparent}}
+@media screen and (min-width:1024px){
+body{position:relative;padding-bottom:40px;font-family:Onest,system-ui,sans-serif}.wonly{display:block}
+:focus-visible{outline:3px solid #ffd25e;outline-offset:2px}
+.top{max-width:1240px;margin:0 auto;padding:24px 24px 0;background:none;color:var(--ink);overflow:visible;display:flex;flex-direction:column}.top::before,.top::after{display:none}
+.top .biz{order:1;min-height:46px;display:flex;align-items:center;gap:12px;font-size:16px;font-weight:700;opacity:1;letter-spacing:0;max-width:300px;line-height:1.2}
+.top .biz::before{content:"";width:38px;height:38px;flex:none;border-radius:11px;background:#0d3526 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 38'%3E%3Cpath d='M13 30V14a6 6 0 0 1 12 0v16z' fill='%23ffd25e'/%3E%3Ccircle cx='21.5' cy='22' r='1.5' fill='%230d3526'/%3E%3C/svg%3E")}
+.top .back{order:2;color:var(--pri);margin:18px 0 -14px;align-self:flex-start}.top h1{order:3;margin:22px 0 0;max-width:none;font:700 30px/1.15 Bricolage,Onest,sans-serif;letter-spacing:-.02em}
+.top .chip{position:absolute;right:84px;top:30px;margin:0;background:var(--card);color:var(--ink)}.top .avatar{right:24px;top:24px;background:#0d3526;color:#fff}
+.tabs{position:absolute;left:50%;right:auto;top:25px;bottom:auto;transform:translateX(-50%);background:none;border:0;padding:0;gap:4px}
+.tabs a{flex:none;flex-direction:row;gap:8px;min-height:44px;padding:0 16px;font-size:15px;font-weight:600}.tabs a svg{width:18px;height:18px}.tabs a:hover{background:var(--soft);color:var(--ink)}.tabs a.on{background:#0d3526;color:#fff}
+main{max-width:1240px;margin:20px auto 0;padding:0 24px}.card{padding:22px 24px;margin-bottom:20px;box-shadow:none}.h{font-size:18px;font-weight:700}.sub{font-size:13.5px}
+.one main{max-width:768px}.one .top{max-width:1240px}
+.cols main{columns:2;column-gap:20px}.cols main>*{break-inside:avoid}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 392px;column-gap:20px;align-items:start}.split .col{display:block;min-width:0}.split>.card{grid-column:1/-1}
+.tile:hover,.apps a:hover{background:var(--soft)}
+.t-home .hero{background:#0d3526;color:#fff;border:0;border-radius:28px;padding:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) 392px}
+.t-home .hero .in{padding:36px 40px}.t-home .hero .in>.row{justify-content:flex-start;gap:14px}.t-home .hero .sub{color:#b9d3c6;font-size:15px}.t-home .hero .big{font:700 72px/1 Bricolage,Onest,sans-serif;letter-spacing:-.035em;margin-top:12px}
+.t-home .hero .bar{max-width:460px;background:#24543f;margin-top:22px}.t-home .hero .bar i{background:#ffd25e}.t-home .hero .late{display:inline-block;background:#24543f;color:#ffd25e;font-size:14px}
+.t-home .hero .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}.t-home .hero .btn.full{width:auto;margin:0!important;min-height:52px;padding:0 28px;font-size:16px;background:#ffd25e;color:#10211a}.t-home .hero .btn.wonly{display:inline-flex;min-height:52px;background:#24543f;color:#fff}
+.t-home .hero .art{background:#174634;display:flex;align-items:flex-end;justify-content:center;padding-top:28px}.t-home .hero .art svg{display:block}
+.t-home .apps{grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:12px}.t-home .apps a{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;gap:4px 12px;min-height:60px;padding:8px 12px;border-radius:16px;background:var(--bg);font-size:15px;font-weight:600;text-align:left}.t-home .apps i{width:42px;height:42px;border-radius:13px}.t-home .apps i svg{width:24px;height:24px}.t-home .apps .nm{flex:1;min-width:0}.t-home .apps .off{flex-basis:100%;font-size:13px}
+.locs{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px}.locs .loc{border:0;border-radius:16px;background:var(--bg);padding:12px 14px}
+.chart{gap:12px;height:140px}.chart b{max-width:56px}.chart>div{font-size:13px}
+#a2hs{display:none}.toast{bottom:32px}
+}
 @media print{.top,.tabs,.noprint{display:none!important}body{background:#fff;padding:0}main{margin:0}.slip{filter:none;margin:0 auto}}
 """
 TJS="""<script>(()=>{const toast=m=>{let e=document.querySelector('.toast');if(!e){e=document.createElement('div');e.className='toast';e.setAttribute('role','status');document.body.appendChild(e)}e.textContent=m;clearTimeout(e._t);e._t=setTimeout(()=>e.remove(),2400)};window.toast=toast;
@@ -592,7 +622,12 @@ def tpage(tid,tab,heading,body,back=None):
     if unit:top+='<div class="chip">'+ico('home',14)+' House '+E(unit)+'</div>'
     top+='<div class="avatar" aria-hidden="true">'+E(initials(t.get('name')))+'</div></header>'
     nav=''.join('<a href="%s"%s>%s%s</a>'%(href,' class="on" aria-current="page"' if key==tab else '',ico(icon),label) for key,href,icon,label in TABS)
-    return HEAD(html.unescape(re.sub('<[^>]+>','',heading))+' · '+(ST().get('name') or 'Rent'))+'<body>'+top+'<main>'+body+'</main><nav class="tabs" aria-label="Sections">'+nav+'</nav>'+TJS+'</body></html>'
+    split='<div class="col">' in body   # pages that lay out their own two columns on a wide screen
+    cls='t-'+tab+(' one' if back else '' if split else ' cols')
+    return HEAD(html.unescape(re.sub('<[^>]+>','',heading))+' · '+(ST().get('name') or 'Rent'))+'<body class="'+cls+'">'+top+'<main'+(' class="split"' if split else '')+'>'+body+'</main><nav class="tabs" aria-label="Sections">'+nav+'</nav>'+TJS+'</body></html>'
+def at(n,h):
+    """Where a card stands on a phone. On a wide screen it stays where its column puts it."""
+    return h.replace('<section class="card','<section style="order:%d" class="card'%n)
 def card(head,inner,cls=''):return '<section class="card'+(' '+cls if cls else '')+'">'+(('<div class="h">'+head+'</div>') if head else '')+inner+'</section>'
 def line(icon,tone,title,detail,amount,href=None):
     inner='<span class="ic '+tone+'">'+ico(icon,20)+'</span><div class="grow"><div>'+E(title)+'</div>'+('<div class="sub">'+E(detail)+'</div>' if detail else '')+'</div><b>'+amount+'</b>'
@@ -878,12 +913,12 @@ def apps_card():
         nm=str(a.get('name') or '').strip();to=str(a.get('to') or '').strip();off=str(a.get('offer') or '').strip();k=a.get('icon') if a.get('icon') in APPTONE else 'star';ph=p9(to)
         if not nm:continue
         if re.match(r'https?://\S+$',to,re.I):
-            top+='<a href="'+E(to)+'" target="_blank" rel="noopener noreferrer"><i class="'+APPTONE[k]+'">'+ico(k,26)+'</i>'+E(nm)+('<span class="off">'+E(off)+'</span>' if off else '')+'</a>'
+            top+='<a href="'+E(to)+'" target="_blank" rel="noopener noreferrer"><i class="'+APPTONE[k]+'">'+ico(k,26)+'</i><span class="nm">'+E(nm)+'</span>'+('<span class="off">'+E(off)+'</span>' if off else '')+'</a>'
         elif re.fullmatch(r'[+\d\s()-]{9,20}',to) and re.fullmatch(r'[17]\d{8}',ph):
             loc+=('<div class="loc"><span class="ic '+APPTONE[k]+'">'+ico(k,20)+'</span><div class="grow"><div>'+E(nm)+'</div>'+('<div class="sub" style="color:var(--pri);font-weight:700">'+E(off)+'</div>' if off else '')+'</div>'
                   '<a class="rb ok" href="tel:+254'+ph+'" aria-label="Call '+E(nm)+'">'+ico('phone',20)+'</a><a class="rb ok" href="https://wa.me/254'+ph+'" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp '+E(nm)+'">'+ico('chat',20)+'</a></div>')
     if not top and not loc:return ''
-    return card(ico('star')+'Apps and services',('<div class="apps">'+top+'</div>' if top else '')+('<div style="margin-top:14px">'+loc+'</div>' if loc else ''))
+    return card(ico('star')+'Apps and services',('<div class="apps">'+top+'</div>' if top else '')+('<div class="locs" style="margin-top:14px">'+loc+'</div>' if loc else ''))
 def t_cameras(tid):
     rows=''
     for c in cams_for(DB['tenants'][tid]):
@@ -1057,6 +1092,12 @@ def t_welcome(tid):
     body+=card(ico('user')+'Your landlord',contact_html(t))
     body+=card(ico('help')+'Need something?',tiles([('wrench','Report a repair','/req/repair'),('help','Ask a question','/req/question')]))
     return tpage(tid,'me','Welcome',body,back='/me')
+def door_art(label,lit,col):
+    p=''.join('<rect x="%d" y="%d" width="40" height="40" rx="5" fill="%s"/>'%(9+46*(n%2),49+46*(n//2),'#ffd25e' if n<lit else '#24543f') for n in range(4))
+    return ('<svg width="250" height="290" viewBox="0 0 250 290"><rect x="0" y="40" width="104" height="104" rx="12" fill="#0d3526"/>'+p+'<rect x="0" y="150" width="104" height="10" rx="5" fill="#0d3526"/>'
+        '<path d="M34 252h34l-5 38H39z" fill="#ff9c8a"/><path d="M51 252c-14-12-16-26-8-38 8 10 11 22 8 38zM51 252c2-18 10-28 24-30 0 16-8 26-24 30z" fill="#8fd9b4"/>'
+        '<path d="M130 290V108a56 56 0 0 1 112 0v182z" fill="#0d3526"/><path d="M140 290V108a46 46 0 0 1 92 0v182z" fill="'+col+'"/><circle cx="216" cy="196" r="6" fill="#0d3526"/>'
+        '<text x="186" y="134" text-anchor="middle" font-family="Bricolage,Onest,sans-serif" font-weight="700" font-size="'+str(34 if len(label)<=3 else 24 if len(label)<=5 else 15)+'" fill="#10211a">'+E(label[:10])+'</text></svg>')
 def hero_card(tid,t,b,cur,pay=True):
     s=ST();due=b['due'];total=b['total'];paid=b['paid'];dd=due_date(t,cur);days=(datetime.date.fromisoformat(dd)-today()).days;pr=promise(tid,cur) or promise(tid,prevm(cur))
     back=max(0,b['bf']-paid) if days>0 else 0   # from earlier months, still unpaid
@@ -1083,9 +1124,13 @@ def hero_card(tid,t,b,cur,pay=True):
     if due>0 and pen>0 and not pr and not back:
         lastday=datetime.date.fromisoformat(dd)+datetime.timedelta(days=grace())
         if today()<=lastday:h+='<div class="late warn">Pay by '+dl(str(lastday))+' to avoid a '+kes(pen)+' late fee.</div>'
-    if pay and due>0:h+='<a class="btn full" href="/pay" style="margin-top:14px">'+ico('wallet',18)+'Pay now</a>'
-    elif pay and due<=0 and not t.get('moveOut') and nr>0 and (mp_on() or pay_label(t)[1]):h+='<a class="btn ghost full" href="/pay" style="margin-top:14px">'+ico('wallet',18)+'Pay ahead</a>'
-    return card('',h)
+    act=''
+    if pay and due>0:act='<a class="btn full" href="/pay" style="margin-top:14px">'+ico('wallet',18)+'Pay now</a>'+('' if pr or gone(t) else '<a class="btn wonly" href="/req/moretime">Ask for more time</a>')
+    elif pay and due<=0 and not t.get('moveOut') and nr>0 and (mp_on() or pay_label(t)[1]):act='<a class="btn ghost full" href="/pay" style="margin-top:14px">'+ico('wallet',18)+'Pay ahead</a>'
+    if act:h+='<div class="acts">'+act+'</div>'
+    if not pay:return card('',h)
+    now_=owed_now(tid);lit,col=(4,'#8fd9b4') if due<=0.5 else (4,'#cfe0ff') if now_<=0.5 else (2,'#ffd25e') if paid>0 else (0,'#ff9c8a')   # the same lights and door the landlord sees
+    return card('','<div class="in">'+h+'</div><div class="art wonly" aria-hidden="true">'+door_art(unit_label(t),lit,col)+'</div>','hero')
 A2HS=('<section class="card" id="a2hs" hidden><div class="h">'+ico('home')+'Keep this on your phone</div>'
       '<div class="sub" style="margin-bottom:10px">Add this page to your Home screen and it opens like an app — no typing next time.</div>'
       '<div class="flow" style="margin:0 0 12px"><span>Chrome ⋮ menu</span><i>›</i><span>Add to Home screen</span><i>›</i><span>Add</span></div>'
@@ -1096,21 +1141,24 @@ def t_home(tid):
     first=(t.get('name') or '').split()[0] if t.get('name') else ''
     body=hero_card(tid,t,b,cur)
     A=alerts(tid);seen=SEEN.get(tid,0);acts=[a for a in A if a['act']]
-    if isinstance(PINS.get(tid),dict) and PINS[tid].get('w'):body+=card(ico('lock')+'Choose a stronger PIN','<div class="sub" style="margin-bottom:10px">Your PIN is easy to guess. Choose a new one with 6 digits.</div><a class="btn ghost full" href="/me#pin">Change my PIN</a>','act')
-    if acts:body+=card(ico('alert')+'Needs your answer',''.join(line(a['icon'],a['tone'],a['title'],a['sub'],'',a['href']) for a in acts),'act')
-    body+=welcome_card(t)+('' if gone(t) else apps_card())+streak_card(tid,t)
+    left=right=''   # at(n,…) is the order on a phone
+    if isinstance(PINS.get(tid),dict) and PINS[tid].get('w'):left+=at(1,card(ico('lock')+'Choose a stronger PIN','<div class="sub" style="margin-bottom:10px">Your PIN is easy to guess. Choose a new one with 6 digits.</div><a class="btn ghost full" href="/me#pin">Change my PIN</a>','act'))
+    if acts:left+=at(2,card(ico('alert')+'Needs your answer',''.join(line(a['icon'],a['tone'],a['title'],a['sub'],'',a['href']) for a in acts),'act'))
+    left+=at(4,'' if gone(t) else apps_card())
     for n in active_notices()[:2]:
-        body+=card(ico('megaphone')+E(n.get('title')),'<div>'+E(n.get('body')).replace('\n','<br>')+'</div><div class="sub" style="margin-top:8px">'+dl(n.get('date'))+'</div>','notice')
-    body+=refer_card(tid,t)
+        left+=at(6,card(ico('megaphone')+E(n.get('title')),'<div>'+E(n.get('body')).replace('\n','<br>')+'</div><div class="sub" style="margin-top:8px">'+dl(n.get('date'))+'</div>','notice'))
     news=[a for a in A if not a['act']][:6]
-    if news:body+=card(ico('bell')+'New for you',''.join(alert_line(a,seen) for a in news))
+    if news:left+=at(8,card(ico('bell')+'New for you',''.join(alert_line(a,seen) for a in news)))
+    left+='<div class="wonly">'+usage_card(t,cur,tid)+'</div>'
+    if b['items'] or round(b['bf']):right+='<div class="wonly">'+card(ico('bill')+E(ml(cur).split()[0])+' bill<a class="more" href="/bill/'+cur+'">Open</a>',bill_lines(b))+'</div>'
+    right+=at(3,welcome_card(t))+at(5,streak_card(tid,t))
     ph=p9(s.get('phone'));nt=live_notice(tid)
     T=[('file','Statement','/statement'),('help','Ask a question','/req/question')] if gone(t) else [('wrench','Report a problem','/req/repair'),('door','Your notice','/requests#r-'+nt[0]) if nt else ('door','Give notice','/req/notice'),
        ('file','Statement','/statement'),('phone','Call landlord','tel:+254'+ph) if len(ph)==9 else ('help','Ask a question','/req/question')]
     T+=([('wifi','Wi-Fi login','/me#wifi')] if wifi_of(t) else [])+([('camera','Compound cameras','/cameras')] if cams_for(t) else [])
     if len(T)%2:T[-1]=T[-1][:3]+('wide',)
-    body+=card(ico('dots')+'Shortcuts',tiles(T))
-    body+=A2HS
+    right+=at(9,card(ico('dots')+'Shortcuts',tiles(T)))+at(7,refer_card(tid,t))+at(10,A2HS)
+    body+='<div class="col">'+left+'</div><div class="col">'+right+'</div>'
     SEEN[tid]=time.time();save('seen.json',SEEN)
     return tpage(tid,'home',E(greet()+(', '+first if first else '')),body)
 def t_pay(tid):
@@ -1237,18 +1285,18 @@ def t_requests(tid,sent='',opened=False):
     t=DB['tenants'][tid];s=ST();body='';r=DB['requests'].get(sent)
     if r and r.get('tenantId')==tid:
         url=wa_link(req_msg(t,r,sent))
-        if url and opened:body+=card(ico('check')+'Sent to your landlord','<div class="sub">They see it in their app. WhatsApp opened with your message — tap Send there if you have not.</div><a class="btn ghost full" style="margin-top:10px" href="'+E(url)+'">'+ico('chat',18)+'Open WhatsApp again</a>','okc')
-        else:body+=card(ico('check')+'Sent to your landlord','<div class="sub">They see it in their app and reply here.</div>'+('<a class="btn wa full" style="margin-top:10px" href="'+E(url)+'">'+ico('chat',18)+'Also tell them on WhatsApp</a>' if url else ''),'okc')
+        if url and opened:body+=at(1,card(ico('check')+'Sent to your landlord','<div class="sub">They see it in their app. WhatsApp opened with your message — tap Send there if you have not.</div><a class="btn ghost full" style="margin-top:10px" href="'+E(url)+'">'+ico('chat',18)+'Open WhatsApp again</a>','okc'))
+        else:body+=at(1,card(ico('check')+'Sent to your landlord','<div class="sub">They see it in their app and reply here.</div>'+('<a class="btn wa full" style="margin-top:10px" href="'+E(url)+'">'+ico('chat',18)+'Also tell them on WhatsApp</a>' if url else ''),'okc'))
     R=reqs(tid);waits=[(k,x) for k,x in R if (x.get('damage') or {}).get('status')=='awaiting' or (rkind(x)=='notice' and x.get('status')=='changed')]
     ins=[(k,i) for k,i in DB['inspections'].items() if i.get('tenantId')==tid and i.get('status')=='sent']
     if waits or ins:
-        body+=card(ico('alert')+'Needs your answer',''.join(req_card(k,x) for k,x in waits)+''.join(line('clipboard','warn','Confirm your '+('move-in' if i.get('kind')=='in' else 'move-out')+' inspection report','Check each room and confirm','','/inspection/'+k) for k,i in ins),'act')
+        body+=at(2,card(ico('alert')+'Needs your answer',''.join(req_card(k,x) for k,x in waits)+''.join(line('clipboard','warn','Confirm your '+('move-in' if i.get('kind')=='in' else 'move-out')+' inspection report','Check each room and confirm','','/inspection/'+k) for k,i in ins),'act'))
     nt=live_notice(tid)
-    body+=card(ico('chat')+'What do you need?',tiles(([] if gone(t) else [('wrench','Report a repair','/req/repair'),('door','Your notice to move out','#r-'+nt[0]) if nt else ('door','Give notice to move out','/req/notice')])+[
-        ('calendar','Ask for more time to pay','/req/moretime'),('help','Ask a question','/req/question')]))
+    asks=at(3,card(ico('chat')+'What do you need?',tiles(([] if gone(t) else [('wrench','Report a repair','/req/repair'),('door','Your notice to move out','#r-'+nt[0]) if nt else ('door','Give notice to move out','/req/notice')])+[
+        ('calendar','Ask for more time to pay','/req/moretime'),('help','Ask a question','/req/question')])))
     wk={k for k,_ in waits};rest=[(k,x) for k,x in R if k not in wk]
-    body+=card(ico('clock')+'Your requests',''.join(req_card(k,x) for k,x in rest) or '<div class="empty">Nothing sent yet.</div>')
-    return tpage(tid,'requests','Requests',body)
+    body+=at(4,card(ico('clock')+'Your requests',''.join(req_card(k,x) for k,x in rest) or '<div class="empty">Nothing sent yet.</div>'))
+    return tpage(tid,'requests','Requests','<div class="col">'+body+'</div><div class="col">'+asks+'</div>')
 REPAIR_JS="""<script>(()=>{const f=document.getElementById('rq');if(!f)return;const inp=document.getElementById('rq_photo'),prev=document.getElementById('rq_prev');let photo='';
 const shrink=file=>new Promise((res,rej)=>{const u=URL.createObjectURL(file),img=new Image();img.onload=()=>{const k=Math.min(1,1280/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.8))};img.onerror=rej;img.src=u});
 inp.addEventListener('change',async()=>{const file=inp.files[0];if(!file)return;prev.textContent='Preparing photo…';try{photo=await shrink(file);prev.innerHTML='<img src="'+photo+'" alt=""> Photo added — tap to change'}catch(e){photo='';prev.textContent='Could not read that photo — try another'}});
