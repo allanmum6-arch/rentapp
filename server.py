@@ -1651,7 +1651,7 @@ def access_ok(tok):
         return ACC_AUD in(aud if isinstance(aud,list) else [aud]) and c.get('iss')=='https://'+ACC_TEAM and float(c.get('exp',0))>t and float(c.get('nbf',0))<=t+60
     except Exception as x:print('Cloudflare Access stamp refused:',type(x).__name__,flush=True);return False
 class TooLarge(Exception):pass
-JSPDF='/jspdf-2.5.2.min.js'
+PUBFILE={'/jspdf-2.5.2.min.js':'text/javascript; charset=utf-8','/onest.woff2':'font/woff2','/bricolage.woff2':'font/woff2'}   # parts of the landlord app that hold no records
 HTMLSAFE={'X-Frame-Options':'DENY','Content-Security-Policy':"frame-ancestors 'none'; base-uri 'self'; form-action 'self'",'Referrer-Policy':'same-origin'}
 class Path:
     def __init__(s,p,temp=False):s.p,s.temp=p,temp
@@ -1709,7 +1709,7 @@ class H(BaseHTTPRequestHandler):
     def outside(s,p):
         """A request from the internet: True when it was answered (refused), False when the landlord may go on."""
         if not s.tunnel():return False
-        if not(REMOTE and (p=='/admin' or p.startswith(('/admin/','/api/','/_blob/')) or p in('/icon-192.png','/icon-512.png','/apple-touch-icon.png',JSPDF))):
+        if not(REMOTE and (p=='/admin' or p.startswith(('/admin/','/api/','/_blob/')) or p in('/icon-192.png','/icon-512.png','/apple-touch-icon.png') or p in PUBFILE)):
             s.send(HEAD('House Wi-Fi only')+'<body class="plain"><div class="login"><div class="card" style="max-width:380px"><h1 style="font-size:20px;margin:0 0 8px">Open this on the house Wi-Fi</h1><div class="sub">The tenant app works only on the house Wi-Fi.</div></div></div></body></html>',404);return True
         if not s.headers.get('Cf-Access-Jwt-Assertion'):
             s.send('Turn on Cloudflare Access for this address first (Zero Trust > Access > Applications).',403,'text/plain; charset=utf-8');return True
@@ -1757,7 +1757,7 @@ class H(BaseHTTPRequestHandler):
             if p in('/logout','/admin/logout'):
                 if SESS.pop(s.sid(),None):sess_save()
                 return s.go('/' if p=='/logout' else '/admin','sid=; Path=/; Max-Age=0')
-            if p==JSPDF and os.path.exists(ROOT+p):return s.send(Path(ROOT+p),type='text/javascript; charset=utf-8',hdr={'Cache-Control':'public, max-age=31536000, immutable'})
+            if p in PUBFILE and os.path.exists(ROOT+p):return s.send(Path(ROOT+p),type=PUBFILE[p],hdr={'Cache-Control':'public, max-age=31536000, immutable'})
             if p in('/pay','/bills','/receipts','/repairs','/requests','/me','/statement','/cameras','/calendar.ics','/welcome') or re.match(r'/(bill|receipt|t/file|req|inspection)/',p):
                 if not tenant:return s.go('/?next='+quote(s.path,safe=''))
                 q=parse_qs(s.path.split('?',1)[1]) if '?' in s.path else {}

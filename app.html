@@ -90,6 +90,49 @@ nav a{position:relative}.nb{position:absolute;top:0;left:calc(50% + 6px);backgro
 .dmgbox{margin-top:8px;padding:10px;border:1px dashed var(--line);border-radius:10px}
 .btn:disabled{opacity:.45;cursor:default}.btn.bad{background:var(--bad);border-color:var(--bad)}
 .hl{outline:2px solid var(--acc);outline-offset:2px}
+/* ---------- wide screens (a laptop): side menu and the house-front Home. Phones and small tablets keep the layout above ---------- */
+@font-face{font-family:Onest;src:url(/onest.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:Bricolage;src:url(/bricolage.woff2) format('woff2');font-weight:200 800;font-display:swap}
+.wonly{display:none}
+@media(min-width:1024px){
+html,body{font-family:Onest,Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{position:fixed;left:0;top:0;width:232px;padding:28px 24px 0;border:0;flex-direction:column;align-items:flex-start;gap:8px;background:none}
+header h1{font-size:17px;line-height:1.25;overflow-wrap:anywhere}
+nav{right:auto;top:132px;bottom:0;width:232px;flex-direction:column;justify-content:flex-start;gap:4px;padding:0 16px;background:none;border:0}
+nav a{flex:none;display:flex;align-items:center;gap:12px;min-height:46px;padding:0 14px;font-size:15px;text-align:left;border-radius:12px}
+nav a svg{margin:0;width:20px;height:20px}nav a:hover{background:var(--acc2);color:var(--ink)}nav a.on,nav a.on:hover{background:#0d3526;color:#fff}
+.nb{position:static;margin-left:auto;background:#ffd25e;color:#10211a;font-size:13px;line-height:20px;padding:0 8px}
+.wonly{display:flex}
+main{margin:0 0 0 232px;max-width:none;padding:28px 32px 40px 14px}main>*{max-width:900px}main.homew>*{max-width:1240px}
+.toast{bottom:28px}.fab{bottom:28px}
+:focus-visible{outline:3px solid #ffd25e;outline-offset:2px}
+}
+@media(min-width:1024px) and (prefers-color-scheme:light){:root{--bg:#eff4f1;--ink:#10211a;--mute:#52635a;--line:#dde5e0;--acc:#0f7a4c;--acc2:#e3ece7}main .card,main .list,main .step,main .stat{border-color:transparent}}
+.w-top{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:20px}.w-top h1{flex:1 1 260px;margin:0;font:700 30px/1.15 Bricolage,Onest,sans-serif;letter-spacing:-.02em}.w-top .btn{min-height:44px;padding:0 18px;border-radius:12px;font-size:15px}
+.wf{background:#0d3526;color:#fff;border-radius:24px;overflow:hidden;margin-bottom:20px}.wf .dim{color:#b9d3c6}
+.wf-h{display:flex;flex-wrap:wrap;gap:20px 48px;align-items:flex-end;padding:28px 32px 24px}.wf-h>div:first-child{flex:1 1 300px}
+.wf-big{font:700 58px/1.05 Bricolage,Onest,sans-serif;letter-spacing:-.03em}.wf-bar{margin-top:12px;height:8px;max-width:420px;border-radius:99px;background:#24543f}.wf-bar i{display:block;height:100%;border-radius:99px;background:#ffd25e}
+.wf-n{display:flex;flex-wrap:wrap;gap:16px 36px}.wf-n button{all:unset;cursor:pointer;border-radius:8px}.wf-n button:focus-visible{outline:3px solid #ffd25e;outline-offset:4px}.wf-n b{display:block;font-size:24px;font-weight:700}
+.wf-p{padding:0 32px 8px;font-weight:600}
+.doors{padding:0 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:0 10px;align-items:end}
+.hs{border:0;padding:14px 8px 0;border-radius:18px 18px 0 0;background:none;color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:10px;min-width:0}.hs[aria-pressed=true]{background:#1b4c38}.hs:hover .dr{transform:translateY(-3px)}
+.hs .nm{width:100%;min-width:0;text-align:center}.hs .nm b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hs .nm span{font-size:13px;font-weight:600}
+.win{display:grid;grid-template-columns:27px 27px;grid-auto-rows:20px;gap:4px}.win i{border-radius:4px;background:#24543f}.win i.l{background:#ffd25e}.hs[aria-pressed=true] .win i:not(.l){background:#0a2b1e}
+.dr{position:relative;width:74px;height:104px;border-radius:37px 37px 0 0;box-sizing:border-box;padding:30px 4px 0;text-align:center;color:#10211a;font:700 22px/1.1 Bricolage,Onest,sans-serif;transition:transform .18s ease;overflow:hidden;white-space:nowrap}.dr::after{content:'';position:absolute;right:11px;top:66px;width:7px;height:7px;border-radius:50%;background:#10211a}
+.dr.lg{font-size:14px;padding-top:34px}
+.s0 .dr{background:#8fd9b4}.s0 .nm span{color:#9fe0bf}.s1 .dr{background:#ffd25e}.s1 .nm span{color:#ffd25e}.s2 .dr{background:#ff9c8a}.s2 .nm span{color:#ffb3a6}.s3 .dr{background:#cfe0ff}.s3 .nm span{color:#cfe0ff}.s4 .dr{background:none;border:2px dashed #6d917f;color:#b9d3c6}.s4 .dr::after{background:#6d917f}.s4 .nm span{color:#b9d3c6}
+.doors.many{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px 6px;padding-bottom:16px}.many .hs{border-radius:14px;padding:10px 4px;gap:6px}.many .win{display:none}.many .dr{width:52px;height:60px;border-radius:26px 26px 6px 6px;padding-top:22px;font-size:16px}.many .dr.lg{font-size:12px;padding-top:24px}.many .dr::after{display:none}.many .nm{font-size:13px}.many .nm span{font-size:12px}
+.wf-c{background:#08271b;padding:12px 32px;font-size:13px;color:#b9d3c6}
+.w3{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;margin-bottom:20px}.w3>section,.wsteps{background:var(--card);border-radius:20px;padding:22px 24px;min-width:0}.w3>section{display:flex;flex-direction:column;gap:12px}
+.w3 h2{margin:0;font-size:18px;font-weight:700;text-transform:none;letter-spacing:0;color:var(--ink)}
+.wl{display:grid;grid-template-columns:1fr auto;gap:8px 16px}.wl span:nth-child(odd){color:var(--mute);overflow-wrap:anywhere}.wl span:nth-child(even){text-align:right}
+.wtot{display:flex;align-items:baseline;justify-content:space-between;border-top:1px solid var(--line);padding-top:12px}.wtot span{font:700 28px/1.1 Bricolage,Onest,sans-serif;letter-spacing:-.02em}
+.w3 .btns{margin-top:auto}.w3 .btns .btn{flex:1;justify-content:center;min-height:44px;border-radius:12px;white-space:nowrap}
+.wi{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer;min-height:44px}.wi:last-of-type{border-bottom:0}.wi:hover b{color:var(--acc)}.wi:focus-visible{outline:3px solid #ffd25e;border-radius:8px}.wi>span:first-child{flex:1;min-width:0}.wi b{display:block;font-weight:600}.wi small{display:block;font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wtag{flex:none;background:#ffd25e;color:#10211a;border-radius:10px;padding:6px 12px;font-weight:600;font-size:13px}.wtag.q{background:var(--acc2);color:var(--ink)}
+.wbars{flex:1;min-height:210px;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,72px);gap:10px;align-items:end}.wbars div{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px}.wbars i{width:100%;border-radius:8px 8px 3px 3px;background:#8fd9b4;min-height:3px}.wbars div:last-child i{background:#ffd25e}.wbars b{font-weight:600}.wbars span{color:var(--mute)}
+.wsteps{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px 24px}.wsteps button{all:unset;cursor:pointer;display:flex;align-items:center;gap:12px;border-radius:10px}.wsteps button:focus-visible{outline:3px solid #ffd25e}.wsteps i{font-style:normal;width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;font-weight:700;background:#ffd25e;color:#10211a}.wsteps i.ok{background:#0f7a4c;color:#fff}.wsteps b{display:block;font-weight:600}.wsteps small{font-size:13px;color:var(--mute)}
+@media(prefers-reduced-motion:reduce){.dr{transition:none}}
 .okbox{background:var(--acc2);color:var(--acc);border-radius:12px;padding:10px 12px;font-size:13px;margin:10px 0}.banner .btn,.okbox .btn{margin-left:6px}
 </style>
 </head>
@@ -104,6 +147,7 @@ nav a{position:relative}.nb{position:absolute;top:0;left:calc(50% + 6px);backgro
   <a href="#month" data-v="month"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h2M8 17h5"/></svg>Month</a>
   <a href="#requests" data-v="requests"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8.5 8.5 0 01-12.5 7.5L3 21l1.6-5A8.5 8.5 0 1121 12z"/></svg>Requests<span class="nb" id="nb"></span></a>
   <a href="#people" data-v="people"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 010 8M22 21c0-3-2-5-4-5.5"/></svg>People</a>
+  <a href="#expenses" data-v="expenses" class="wonly"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Expenses</a>
   <a href="#more" data-v="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>More</a>
 </nav>
 <div id="modalRoot"></div>
@@ -262,11 +306,12 @@ function render(){
   else if(mode==='cloud'){m.textContent=canWrite?'Synced':'View only';m.className='chip'+(canWrite?'':' warn')}
   else if(mode==='local'){m.textContent='This device only';m.className='chip warn'}
   $('#bizName').textContent=S.settings.name||'Rent Collection';
-  const tab={expenses:'more',units:'people'}[view]||view;
+  const tab={expenses:WIDE.matches?'expenses':'more',units:'people'}[view]||view;
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===tab));
   const nb=document.getElementById('nb');if(nb){const n=Object.values(S.requests).filter(r=>needsMe(r)||brokenPromise(r)).length+inspWait();nb.textContent=n?String(n):''}
   const V={home:vHome,month:vMonth,requests:vRequests,people:vPeople,units:vUnits,expenses:vExpenses,more:vMore}[view];
   const keep=formState(),here=view+'|'+month+'|'+expMonth;
+  $('#main').className=view==='home'&&WIDE.matches?'homew':'';
   $('#main').innerHTML=(mode==='loading'?'<div class="empty">Loading your records…</div>':note()+V());
   if(here===drawn)formBack(keep);drawn=here;
   const s=$('#q');if(s&&document.activeElement!==s&&q){s.value=q}
@@ -274,6 +319,7 @@ function render(){
   if(SRV)loadRewards();
 }
 
+const WIDE=matchMedia('(min-width:1024px)');WIDE.addEventListener('change',()=>render());
 /* a redraw must not wipe what is being typed */
 let drawn='';
 function formState(){const o=[],a=document.activeElement;document.querySelectorAll('#main input[id],#main textarea[id],#main select[id]').forEach(e=>{
@@ -1592,6 +1638,43 @@ function monthTasks(M){
   return todo;
 }
 const taskItem=x=>`<div class="item" onclick="${x.a}"><div style="font-size:20px;width:26px;text-align:center">${x.i}</div><div class="main"><div class="t">${esc(x.t)}</div><div class="m">${esc(x.s)}</div></div><span class="muted">›</span></div>`;
+/* ---------- Home on a wide screen: the house front. A window is lit when nothing is owed today ---------- */
+let HSEL='';
+function houseState(uid_){
+  const o=occupant(uid_);if(!o)return{c:4,n:'Vacant',s:'Empty',l:0};
+  const [id,t]=o,i=monthInfo(id,CUR),d=dueNow(id),n=firstName(t)||'Tenant',k=x=>Math.round(x).toLocaleString('en-US');
+  if(i.end<=0.5)return{id,t,i,c:0,n,s:'Paid',l:4};
+  if(d<=0.5)return{id,t,i,c:3,n,s:'Due '+dLabel(dueDate(t,CUR)).replace(/ \d{4}$/,''),l:4};   // this month's rent is not due yet
+  return i.paid>0?{id,t,i,c:1,n,s:k(d)+' left',l:2}:{id,t,i,c:2,n,s:k(d)+' left',l:0};
+}
+function pickHouse(u){HSEL=u;render();const e=document.getElementById('hs_'+u);if(e)e.focus({preventScroll:true})}
+function homeWide({M,T,due,owe,nOwe,got,spent,net,rate,AL,todo}){
+  const mon=mLabel(M).split(' ')[0],k=x=>Math.round(x).toLocaleString('en-US'),h=new Date().getHours(),me=String(S.settings.landlord||'').trim().split(/\s+/)[0];
+  const H=Object.entries(S.units).sort((a,b)=>String(a[1].property||'').localeCompare(String(b[1].property||''))||String(a[1].label||'').localeCompare(String(b[1].label||''),undefined,{numeric:true})).map(([u,x])=>({u,x,h:houseState(u)}));
+  if(!H.some(x=>x.u===HSEL))HSEL=((H.find(x=>x.h.c===2)||H.find(x=>x.h.c===1)||H.find(x=>x.h.id)||H[0]||{}).u)||'';
+  const many=H.length>12,props=[...new Set(H.map(x=>String(x.x.property||'')))];
+  const door=({u,x,h})=>`<button class="hs s${h.c}" id="hs_${u}" aria-pressed="${u===HSEL}" onclick="App.pickHouse('${u}')"><span class="win" aria-hidden="true">${[0,1,2,3].map(n=>`<i class="${n<h.l?'l':''}"></i>`).join('')}</span><span class="nm"><b>${esc(h.n)}</b><span>${esc(h.s)}</span></span><span class="dr${String(x.label||'').length>4?' lg':''}">${esc(x.label||'—')}</span></button>`;
+  const doors=props.map(p=>(props.length>1?`<div class="wf-p">${esc(p||'Other houses')}</div>`:'')+`<div class="doors${many?' many':''}">${H.filter(x=>String(x.x.property||'')===p).map(door).join('')}</div>`).join('');
+  const cur=H.find(x=>x.u===HSEL);let bill='';
+  if(cur&&cur.h.id){const {id,t,i}=cur.h,d=dueNow(id),L=ledger(id,M).filter(r=>r.dr&&mk(r.date)===M),show=L.length>7?L.slice(0,6):L,rest=L.slice(show.length).reduce((a,r)=>a+r.dr,0);
+    bill=`<div class="row"><div style="flex:1;min-width:0"><h2>${esc(cur.x.label)} · ${esc(t.name)}</h2><div class="small muted">${esc(t.phone?tshow(t.phone):'No phone number')}</div></div><button class="btn sm" onclick="App.tenant('${id}')">Account</button></div>
+    <div class="wl">${Math.abs(i.bf)>0.5?`<span>${i.bf>0?'From earlier months':'Paid ahead'}</span><span>${k(i.bf)}</span>`:''}${show.map(r=>`<span>${esc(r.desc)}</span><span>${k(r.dr)}</span>`).join('')}${rest?`<span>Other charges</span><span>${k(rest)}</span>`:''}<span>Paid in ${mon}</span><span class="neg" style="font-weight:600">${k(i.paid)}</span></div>
+    <div class="wtot"><b>${i.end<-0.5?'Paid ahead':i.end>0.5?(d>0.5?'Left to pay':'Due '+dLabel(dueDate(t,M))):'Nothing left to pay'}</b><span>${KES(Math.abs(i.end))}</span></div>
+    <div class="btns">${d>0.5?`<button class="btn" onclick="App.remind('${id}')">Remind</button>`:`<button class="btn" onclick="App.bill('${id}')">Bill</button>`}<button class="btn p" onclick="App.payForm(null,'${id}')">Record payment</button></div>`}
+  else if(cur)bill=`<h2>${esc(cur.x.label)} is vacant</h2><p class="muted" style="margin:0">Rent ${KES(cur.x.rent)} a month.</p><div class="btns"><button class="btn p" onclick="App.tenantForm(null,'${cur.u}')">Add a tenant</button></div>`;
+  const al=AL.slice(0,5),td=todo.slice(0,Math.max(2,5-al.length)),wi=(x,tag)=>`<button class="wi" onclick="${x.a}"><span><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span>${tag}</button>`;
+  const B=[5,4,3,2,1,0].map(n=>addM(M,-n)).map(m=>({m,v:rentPays().filter(p=>mk(p.date)===m).reduce((a,p)=>a+num(p.amount),0)})),mx=Math.max(...B.map(x=>x.v),1);while(B.length>1&&!B[0].v)B.shift();   // start at the first month with money in
+  const U=Object.keys(S.units).filter(u=>{const x=S.units[u];return (x.water!==false||x.elec!==false)&&T.some(([,t])=>t.unitId===u&&activeIn(t,M))}),rd=U.filter(u=>readIn(u,M)).length,act=T.filter(([,t])=>activeIn(t,M)),clear=act.filter(([id])=>monthInfo(id,M).end<=0.5).length,rem=T.filter(([id,t])=>!t.moveOut&&dueNow(id)>0.5).length;
+  const st=(n,ok,t,s,a)=>`<button onclick="${a}"><i class="${ok?'ok':''}">${ok?'✓':n}</i><span><b>${t}</b><small>${s}</small></span></button>`;
+  return `<div class="w-top"><h1>Good ${h<12?'morning':h<17?'afternoon':'evening'}${me?', '+esc(me):''}</h1><button class="btn" onclick="App.smsImport()">Paste M-Pesa SMS</button><button class="btn p" onclick="App.payForm()">Record payment</button></div>
+  <section class="wf" aria-label="Rent in ${mLabel(M)}"><div class="wf-h"><div><div class="dim">Collected in ${mon}</div><div class="wf-big">${KES(got)}</div><div class="wf-bar"><i style="width:${rate}%"></i></div><div class="dim" style="margin-top:8px">${rate}% of ${KES(due)}</div></div>
+   <div class="wf-n"><button onclick="location.hash='month'"><span class="dim">Still owed</span><b>${k(owe)}</b><small class="dim">${nOwe} tenant${nOwe===1?'':'s'}</small></button><button onclick="location.hash='expenses'"><span class="dim">Expenses</span><b>${k(spent)}</b><small class="dim">in ${mon}</small></button><button onclick="location.hash='expenses'"><span class="dim">${net>=0?'Profit so far':'Loss so far'}</span><b>${k(Math.abs(net))}</b><small class="dim">before tax</small></button></div></div>
+   ${doors}<div class="wf-c">${many?'Green: paid. Yellow: part paid. Red: not paid. Blue: not due yet.':'Lights on means nothing is owed today.'} Pick a door to see the bill.</div></section>
+  <div class="w3">${bill?`<section>${bill}</section>`:''}
+   <section style="gap:4px"><div class="row between" style="margin-bottom:4px"><h2>Needs you</h2>${AL.some(a=>!a.act)?'<button class="btn sm" onclick="App.seenAll()">Mark as read</button>':''}</div>${al.map(a=>wi(a,a.act?'<span class="wtag">Open</span>':'<span class="wtag q">New</span>')).join('')}${td.map(x=>wi(x,'<span class="muted" aria-hidden="true" style="font-size:20px">›</span>')).join('')}${!al.length&&!td.length?'<div class="muted">Nothing to do right now.</div>':''}${AL.length>5?'<a class="small" href="#requests">See all in Requests ›</a>':''}</section>
+   <section><h2>Collected each month</h2>${B.some(x=>x.v)?`<div class="small muted">KES thousands. ${mon} is not finished.</div><div class="wbars">${B.map(x=>`<div><b>${(x.v/1000).toFixed(1)}</b><i style="height:${Math.round(x.v/mx*200)}px"></i><span>${mLabel(x.m).slice(0,3)}</span></div>`).join('')}</div>`:'<div class="muted">No payments recorded yet.</div>'}</section></div>
+  <section class="wsteps" aria-label="Steps this month">${st(1,U.length&&rd>=U.length,'Meter readings',U.length?`${rd} of ${U.length} houses`:'No metered houses',`App.readings('${M}')`)}${st(2,false,'Send bills',`${act.length} tenant${act.length===1?'':'s'}`,`App.billsAll('${M}')`)}${st(3,act.length&&clear>=act.length,'Money in',`${clear} of ${act.length} cleared`,"location.hash='month'")}${st(4,act.length&&!rem,'Reminders',rem?`${rem} to send`:'Nobody owes today','App.remindAll()')}</section>`;
+}
 function vHome(){
   const T=tenantsSorted();
   if(!Object.keys(S.units).length&&!T.length)return `<div class="card"><h3 style="margin:0 0 6px">Welcome 👋</h3><p class="muted" style="margin:0 0 12px">Add your houses, then add tenants.</p><div class="btns"><button class="btn p" onclick="App.unitForm()">Add first house</button></div></div>`;
@@ -1601,6 +1684,7 @@ function vHome(){
   const spent=Object.values(S.expenses).filter(e=>mk(e.date)===M).reduce((a,e)=>a+num(e.amount),0);
   const net=got-spent,rate=due?Math.min(100,Math.round(got/due*100)):0;
   const AL=adminAlerts(),todo=monthTasks(M);
+  if(WIDE.matches)return homeWide({M,T,due,owe,nOwe,got,spent,net,rate,AL,todo});
   return `<div class="card">
     <div class="small muted" style="margin-bottom:2px">${mLabel(M)}</div>
     <div class="row between"><div><div class="small muted">Collected</div><div style="font-size:24px;font-weight:700;letter-spacing:-.02em">${KES(got)}</div></div><div style="text-align:right"><div class="small muted">of ${KES(due)}</div><div style="font-size:24px;font-weight:700">${rate}%</div></div></div>
@@ -1843,7 +1927,7 @@ function restoreZip(input){const f=input.files[0];input.value='';if(!f)return;
   $('#rzOk').onclick=async()=>{$('#rzOk').disabled=true;try{const r=await fetch('/api/restore',{method:'POST',headers:{'X-App':'1','Content-Type':'application/zip'},body:f});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Restore failed');close();toast('Backup restored');setTimeout(()=>location.reload(),900)}catch(e){close();toast(e.message)}};
 }
 
-window.App={appsEdit,appSet,appOn,appAdd,appDel,appsSave,ntStay,moUndo,rdToday,stkCheck,stkClose,depHint,depFix,depFixSave,giveReward,rewardSave,skipReward,saveRewards,welcomeEdit,welcomeSave,rdPhoto,cameras,camSet,camAdd,camDel,camSave,reminded,inAllGood,inNudge,seenAll,reqFilter,goReq,whoPays,wpWho,wpSave,dmgForce,dmgCancel,dmgReply,dmgNudge,ntAccept,ntSuggest,ntInspect,ntMoveOut,mtAnswer,qAnswer,damageForm,damageSave,inspect,inSet,inPic,inDelPic,inAddRoom,inSave,refundSent,restoreZip,notices,noticeForm,noticeSave,noticeDel,repairs,rqSet,rqNote,rqCost,agreement,dlAgreement,agrEdit,agrSave,agrDefault:()=>AGR_DEFAULT,goTax:M=>{expMonth=M;location.hash='expenses'},docAdd,docOpen,docSave,docDel,payTax,lateFees,applyLate,moveOut,moSet,moAdd,moCalc,saveMoveOut,moView,moShot:id=>shot(moOps(id)),expSms,readExpSms,xsSet,saveExpSms,expForm,saveExp,delExp,exportExpenses,shiftExpMonth:d=>{expMonth=addM(expMonth,d);render()},rcShot,blShot,rentChange,saveRentChange,rcImg,blImg,readings,rdMonth,rdCalc,saveReadings,bill,billsAll,billMonth,dlBill,dlBills,dlReceipt,close,unitForm,saveUnit,delUnit,bulkUnits,saveBulk,tenantForm,unitRent,saveTenant,delTenant,tenant,statement,remind,remindAll,payForm,savePay,delPay,payment,chargeForm,saveCharge,delCharge,smsImport,readSms,smsSet,saveSms,saveSettings,exportBalances,exportPayments,backup,restore,doRestore,
+window.App={pickHouse,appsEdit,appSet,appOn,appAdd,appDel,appsSave,ntStay,moUndo,rdToday,stkCheck,stkClose,depHint,depFix,depFixSave,giveReward,rewardSave,skipReward,saveRewards,welcomeEdit,welcomeSave,rdPhoto,cameras,camSet,camAdd,camDel,camSave,reminded,inAllGood,inNudge,seenAll,reqFilter,goReq,whoPays,wpWho,wpSave,dmgForce,dmgCancel,dmgReply,dmgNudge,ntAccept,ntSuggest,ntInspect,ntMoveOut,mtAnswer,qAnswer,damageForm,damageSave,inspect,inSet,inPic,inDelPic,inAddRoom,inSave,refundSent,restoreZip,notices,noticeForm,noticeSave,noticeDel,repairs,rqSet,rqNote,rqCost,agreement,dlAgreement,agrEdit,agrSave,agrDefault:()=>AGR_DEFAULT,goTax:M=>{expMonth=M;location.hash='expenses'},docAdd,docOpen,docSave,docDel,payTax,lateFees,applyLate,moveOut,moSet,moAdd,moCalc,saveMoveOut,moView,moShot:id=>shot(moOps(id)),expSms,readExpSms,xsSet,saveExpSms,expForm,saveExp,delExp,exportExpenses,shiftExpMonth:d=>{expMonth=addM(expMonth,d);render()},rcShot,blShot,rentChange,saveRentChange,rcImg,blImg,readings,rdMonth,rdCalc,saveReadings,bill,billsAll,billMonth,dlBill,dlBills,dlReceipt,close,unitForm,saveUnit,delUnit,bulkUnits,saveBulk,tenantForm,unitRent,saveTenant,delTenant,tenant,statement,remind,remindAll,payForm,savePay,delPay,payment,chargeForm,saveCharge,delCharge,smsImport,readSms,smsSet,saveSms,saveSettings,exportBalances,exportPayments,backup,restore,doRestore,
   copyLast:()=>copy(LAST),search:s=>{q=s;const pos=$('#q').selectionStart;render();const e=$('#q');e.focus();e.setSelectionRange(pos,pos)},
   shiftMonth:d=>{month=addM(month,d);render()},shiftPayMonth:d=>{payMonth=addM(payMonth,d);render()}};
 init();
