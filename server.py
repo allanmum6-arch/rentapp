@@ -391,19 +391,21 @@ def remember_portal(host):
         except OSError:pass
 # ---- tenant portal: look ----
 TCSS="""
-:root{--bg:#f2f5f3;--card:#fff;--ink:#12201a;--mute:#56655d;--line:#e1e8e3;--pri:#0f7a4c;--soft:#e2f4ea;--amber:#9a5600;--amber-bg:#fff0d6;--red:#b42318;--red-bg:#fde4e2;--blue:#1f5fcf;--blue-bg:#e2ecff;--violet:#6a3dcc;--violet-bg:#ede5ff;--grey-bg:#eef1ef;--on-pri:#fff;--shadow:0 1px 2px rgba(15,40,28,.05),0 8px 24px rgba(15,40,28,.07)}
+@font-face{font-family:Onest;src:url(/onest.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:Bricolage;src:url(/bricolage.woff2) format('woff2');font-weight:200 800;font-display:swap}
+:root{--bg:#eff4f1;--card:#fff;--ink:#10211a;--mute:#52635a;--line:#dde5e0;--pri:#0f7a4c;--soft:#e2f4ea;--amber:#9a5600;--amber-bg:#fff0d6;--red:#b42318;--red-bg:#fde4e2;--blue:#1f5fcf;--blue-bg:#e2ecff;--violet:#6a3dcc;--violet-bg:#ede5ff;--grey-bg:#eef1ef;--on-pri:#fff;--shadow:0 1px 2px rgba(15,40,28,.05),0 8px 24px rgba(15,40,28,.07)}
 @media (prefers-color-scheme:dark){:root{--bg:#0c1310;--card:#151f1a;--ink:#e7eee9;--mute:#9aa9a0;--line:#24312a;--pri:#2fae76;--soft:#173326;--amber:#f3b44f;--amber-bg:#342610;--red:#ff8b80;--red-bg:#3b1715;--blue:#8fb6ff;--blue-bg:#15233f;--violet:#c2a6ff;--violet-bg:#271c42;--grey-bg:#1c2621;--on-pri:#04261a;--shadow:none}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif;padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Onest,system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif;padding-bottom:calc(88px + env(safe-area-inset-bottom))}
 body.plain{padding-bottom:0}
 a{color:var(--pri)}
-.top{background:#0f7a4c;color:#fff;padding:20px 20px 72px;position:relative;overflow:hidden}
-.top::before,.top::after{content:"";position:absolute;border-radius:50%;background:rgba(255,255,255,.09);pointer-events:none}
+.top{background:#0d3526;color:#fff;padding:20px 20px 72px;position:relative;overflow:hidden}
+.top::before,.top::after{content:"";position:absolute;border-radius:50%;background:#174634;pointer-events:none}
 .top::before{width:240px;height:240px;right:-70px;top:-110px}.top::after{width:150px;height:150px;left:-50px;bottom:-80px}
 .top .biz{font-size:13px;font-weight:600;opacity:.9;letter-spacing:.02em;max-width:calc(100% - 64px)}
-.top h1{margin:4px 0 0;font-size:24px;line-height:1.2;font-weight:800;letter-spacing:-.01em;max-width:calc(100% - 64px)}
+.top h1{margin:4px 0 0;font:700 26px/1.2 Bricolage,Onest,sans-serif;letter-spacing:-.02em;position:relative;max-width:calc(100% - 64px)}
 .top .chip{display:inline-flex;align-items:center;gap:6px;margin-top:10px;background:rgba(255,255,255,.17);border-radius:99px;padding:5px 11px;font-size:13px;font-weight:700}
-.top .avatar{position:absolute;right:18px;top:18px;width:46px;height:46px;border-radius:50%;background:#fff;color:#0f7a4c;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;z-index:1}
+.top .avatar{position:absolute;right:18px;top:18px;width:46px;height:46px;border-radius:50%;background:#ffd25e;color:#10211a;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;z-index:1}
 .top .back{display:inline-flex;align-items:center;gap:4px;color:#fff;text-decoration:none;font-weight:700;font-size:14px;margin:-4px 0 6px -4px;padding:4px}
 main{position:relative;max-width:640px;margin:-52px auto 0;padding:0 14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:12px;box-shadow:var(--shadow);animation:up .5s both}
@@ -479,7 +481,11 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--mute);margin:10
 .washeet{position:fixed;left:0;right:0;bottom:0;z-index:10;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.35))}.washeet .card{max-width:520px;margin:0 auto}
 .wahint{display:flex;align-items:center;gap:6px;margin-top:10px}
 .toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;z-index:9;max-width:90vw}
-.login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:#0f7a4c}
+.login{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px;background:#0d3526}
+.gate{flex-direction:column;position:relative;overflow:hidden}.gate .scene{width:100%;max-width:380px;text-align:center;color:#fff}.gate .nm{font:700 30px/1.1 Bricolage,Onest,sans-serif;letter-spacing:-.02em;overflow-wrap:anywhere;margin-bottom:14px}.gate .scene svg{display:block;width:100%;height:auto;max-height:30vh}.gate .card{position:relative;border:0;border-radius:22px;padding:20px;margin:0;box-shadow:none;animation:none}.gate .btn.full{min-height:50px;font-size:16px}
+.gate h1{margin:0 0 12px;font:700 24px/1.2 Bricolage,Onest,sans-serif;letter-spacing:-.02em}
+@media (min-width:1024px){.login.gate{flex-direction:row;align-items:stretch;padding:0;justify-content:stretch}.gate .scene{flex:1.25;max-width:none;display:flex;flex-direction:column;justify-content:space-between;text-align:left;padding:56px 0 0 64px}.gate .nm{font-size:clamp(48px,5.4vw,84px);max-width:9em;margin:0 40px 24px 0;line-height:1;letter-spacing:-.035em}.gate .scene svg{max-height:62vh;max-width:760px;align-self:center;padding-right:40px}.gate .side{flex:1;display:flex;align-items:center;justify-content:center;background:var(--bg);padding:40px}.gate .card{padding:32px;max-width:420px}.gate h1{font-size:30px}}
+.gate .side{width:100%;display:flex;justify-content:center}
 .login .card{width:100%;max-width:380px}
 .logo{width:64px;height:64px;border-radius:20px;background:var(--soft);color:var(--pri);display:flex;align-items:center;justify-content:center;margin:0 auto 10px}
 .err{background:var(--red-bg);color:var(--red);border-radius:12px;padding:10px 12px;font-weight:700;font-size:13.5px;margin-bottom:6px}
@@ -521,13 +527,21 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--mute);margin:10
 .photos{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.photos img{width:84px;height:84px;object-fit:cover;border-radius:10px;display:block}
 .slip.wide{max-width:640px}.st{width:100%;border-collapse:collapse;font-size:12px}.st th,.st td{padding:5px 3px;border-bottom:1px dashed #999;text-align:left;vertical-align:top}.st td:first-child{white-space:nowrap}.st .n{text-align:right;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.ring.ok path{stroke-dashoffset:0}}
+.t-home .hero{background:#0d3526;color:#fff;border:0;box-shadow:none}.t-home .hero .sub{color:#b9d3c6}.t-home .hero .big{font:700 44px/1.05 Bricolage,Onest,sans-serif;letter-spacing:-.03em}
+.t-home .hero .bar{background:#24543f}.t-home .hero .bar i{background:#ffd25e}.t-home .hero .late{background:#24543f;color:#ffd25e}.t-home .hero .btn.full{min-height:52px;font-size:16px;background:#ffd25e;color:#10211a}.t-home .hero .art svg{display:block}
+.lamp{animation:lamp .5s both}@keyframes lamp{from{fill:#24543f}}.lamp:nth-of-type(3n){animation-delay:.5s}.lamp:nth-of-type(3n+1){animation-delay:.85s}.lamp:nth-of-type(3n+2){animation-delay:1.15s}
+/* phone Home: the panel runs on from the header, and the door stands on the payment bar */
+@media (max-width:1023px){.top .chip{color:#fff;border:0;background:#24543f}.door-l{display:none}.t-home .top{padding-bottom:4px}.t-home .top::before,.t-home .top::after{display:none}.t-home .hero .big{font-size:clamp(34px,10.6vw,46px)}.t-home .chip.dup{position:absolute;margin:0;padding:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.t-home main{margin-top:0}.t-home .hero{margin:0 -14px 14px;padding:0 20px 22px;border-radius:0 0 28px 28px;animation:none;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:1fr;column-gap:10px}
+.t-home .hero .in{display:contents}.t-home .hero .in>*{grid-column:1/-1}.t-home .hero .in>.row{grid-column:1;align-self:end;justify-content:flex-start;flex-wrap:wrap;gap:4px 10px}.t-home .hero .in>.big,.t-home .hero .in>.big+.sub{grid-column:1}.t-home .hero .in>.big+.sub{padding-bottom:12px}
+.t-home .hero .art{grid-column:2;grid-row:1/4;align-self:end}.t-home .hero .art svg{width:132px;height:auto}.t-home .hero .bar{margin-top:0;border-radius:0 0 99px 99px}.t-home .hero .sub{font-size:13.5px}}
+@media (min-width:640px) and (max-width:1023px){.top{padding-left:calc(50% - 300px);padding-right:calc(50% - 300px)}.top .avatar{right:calc(50% - 300px)}.t-home .hero{border-radius:0;box-shadow:0 0 0 100vmax #0d3526;clip-path:inset(0 -100vmax)}}
+@media (max-width:380px){.t-home .hero .art svg{width:118px}}@media (max-width:340px){.t-home .hero .art svg{width:106px}}
 .wonly{display:none}.split{display:flex;flex-direction:column}.split .col{display:contents}
 /* ---- wide screens (a laptop): menu on top, the tenant's own door, two columns. Phones and small tablets keep the layout above ---- */
-@font-face{font-family:Onest;src:url(/onest.woff2) format('woff2');font-weight:100 900;font-display:swap}
-@font-face{font-family:Bricolage;src:url(/bricolage.woff2) format('woff2');font-weight:200 800;font-display:swap}
-@media screen and (min-width:1024px) and (prefers-color-scheme:light){:root{--bg:#eff4f1;--ink:#10211a;--mute:#52635a;--line:#dde5e0}.card:not(.act):not(.okc){border-color:transparent}}
+@media screen and (min-width:1024px) and (prefers-color-scheme:light){.card:not(.act):not(.okc){border-color:transparent}}
 @media screen and (min-width:1024px){
-body{position:relative;padding-bottom:40px;font-family:Onest,system-ui,sans-serif}.wonly{display:block}
+body{position:relative;padding-bottom:40px}.wonly{display:block}
 :focus-visible{outline:3px solid #ffd25e;outline-offset:2px}
 .top{max-width:1240px;margin:0 auto;padding:24px 24px 0;background:none;color:var(--ink);overflow:visible;display:flex;flex-direction:column}.top::before,.top::after{display:none}
 .top .biz{order:1;min-height:46px;display:flex;align-items:center;gap:12px;font-size:16px;font-weight:700;opacity:1;letter-spacing:0;max-width:300px;line-height:1.2}
@@ -541,11 +555,11 @@ main{max-width:1240px;margin:20px auto 0;padding:0 24px}.card{padding:22px 24px;
 .cols main{columns:2;column-gap:20px}.cols main>*{break-inside:avoid}
 .split{display:grid;grid-template-columns:minmax(0,1fr) 392px;column-gap:20px;align-items:start}.split .col{display:block;min-width:0}.split>.card{grid-column:1/-1}
 .tile:hover,.apps a:hover{background:var(--soft)}
-.t-home .hero{background:#0d3526;color:#fff;border:0;border-radius:28px;padding:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) 392px}
-.t-home .hero .in{padding:36px 40px}.t-home .hero .in>.row{justify-content:flex-start;gap:14px}.t-home .hero .sub{color:#b9d3c6;font-size:15px}.t-home .hero .big{font:700 72px/1 Bricolage,Onest,sans-serif;letter-spacing:-.035em;margin-top:12px}
-.t-home .hero .bar{max-width:460px;background:#24543f;margin-top:22px}.t-home .hero .bar i{background:#ffd25e}.t-home .hero .late{display:inline-block;background:#24543f;color:#ffd25e;font-size:14px}
-.t-home .hero .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}.t-home .hero .btn.full{width:auto;margin:0!important;min-height:52px;padding:0 28px;font-size:16px;background:#ffd25e;color:#10211a}.t-home .hero .btn.wonly{display:inline-flex;min-height:52px;background:#24543f;color:#fff}
-.t-home .hero .art{background:#174634;display:flex;align-items:flex-end;justify-content:center;padding-top:28px}.t-home .hero .art svg{display:block}
+.t-home .hero{border-radius:28px;padding:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) 392px}
+.t-home .hero .in{padding:36px 40px}.t-home .hero .in>.row{justify-content:flex-start;gap:14px}.t-home .hero .sub{font-size:15px}.t-home .hero .big{font-size:72px;letter-spacing:-.035em;margin-top:12px}
+.t-home .hero .bar{max-width:460px;margin-top:22px}.t-home .hero .late{display:inline-block;font-size:14px}
+.t-home .hero .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}.t-home .hero .btn.full{width:auto;margin:0!important;padding:0 28px}.t-home .hero .btn.wonly{display:inline-flex;min-height:52px;background:#24543f;color:#fff}
+.t-home .hero .art{background:#174634;display:flex;align-items:flex-end;justify-content:center;padding-top:28px}
 .t-home .apps{grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:12px}.t-home .apps a{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;gap:4px 12px;min-height:60px;padding:8px 12px;border-radius:16px;background:var(--bg);font-size:15px;font-weight:600;text-align:left}.t-home .apps i{width:42px;height:42px;border-radius:13px}.t-home .apps i svg{width:24px;height:24px}.t-home .apps .nm{flex:1;min-width:0}.t-home .apps .off{flex-basis:100%;font-size:13px}
 .locs{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px}.locs .loc{border:0;border-radius:16px;background:var(--bg);padding:12px 14px}
 .chart{gap:12px;height:140px}.chart b{max-width:56px}.chart>div{font-size:13px}
@@ -604,13 +618,13 @@ ICON={'home':'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"
 'chart':'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
 'file':'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'}
 def ico(name,size=22):return '<svg width="%d" height="%d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">%s</svg>'%(size,size,ICON[name])
-def HEAD(title):return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0f7a4c">'
+def HEAD(title):return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0d3526">'
     '<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">'
     '<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="'+E(ST().get('name') or 'Rent')+'">'
     '<title>'+E(title)+'</title><style>'+TCSS+'</style></head>')
 def manifest():
     n=ST().get('name') or 'Rent'
-    return json.dumps({'name':n,'short_name':n if len(n)<=15 else n.split()[0],'start_url':'/','scope':'/','display':'standalone','background_color':'#0f7a4c','theme_color':'#0f7a4c',
+    return json.dumps({'name':n,'short_name':n if len(n)<=15 else n.split()[0],'start_url':'/','scope':'/','display':'standalone','background_color':'#0d3526','theme_color':'#0d3526',
         'icons':[{'src':'/icon-192.png','sizes':'192x192','type':'image/png'},{'src':'/icon-512.png','sizes':'512x512','type':'image/png','purpose':'any maskable'}]})
 TABS=[('home','/','home','Home'),('pay','/pay','wallet','Pay'),('bills','/bills','bill','Bills'),('requests','/requests','chat','Requests'),('me','/me','user','Me')]
 def initials(n):return ''.join(w[0] for w in str(n or '').split()[:2]).upper() or '?'
@@ -619,7 +633,7 @@ def tpage(tid,tab,heading,body,back=None):
     top='<header class="top">'
     if back:top+='<a class="back" href="'+back+'">'+ico('back',18)+'Back</a>'
     top+='<div class="biz">'+E(ST().get('name') or 'Rent')+'</div><h1>'+heading+'</h1>'
-    if unit:top+='<div class="chip">'+ico('home',14)+' House '+E(unit)+'</div>'
+    if unit:top+='<div class="chip'+(' dup' if tab=='home' and len(unit)<=5 else '')+'">'+ico('home',14)+' House '+E(unit)+'</div>'
     top+='<div class="avatar" aria-hidden="true">'+E(initials(t.get('name')))+'</div></header>'
     nav=''.join('<a href="%s"%s>%s%s</a>'%(href,' class="on" aria-current="page"' if key==tab else '',ico(icon),label) for key,href,icon,label in TABS)
     split='<div class="col">' in body   # pages that lay out their own two columns on a wide screen
@@ -1093,11 +1107,11 @@ def t_welcome(tid):
     body+=card(ico('help')+'Need something?',tiles([('wrench','Report a repair','/req/repair'),('help','Ask a question','/req/question')]))
     return tpage(tid,'me','Welcome',body,back='/me')
 def door_art(label,lit,col):
-    p=''.join('<rect x="%d" y="%d" width="40" height="40" rx="5" fill="%s"/>'%(9+46*(n%2),49+46*(n//2),'#ffd25e' if n<lit else '#24543f') for n in range(4))
+    p=''.join('<rect x="%d" y="%d" width="40" height="40" rx="5" fill="%s"%s/>'%(9+46*(n%2),49+46*(n//2),'#ffd25e' if n<lit else '#24543f',' class="lamp"' if n<lit else '') for n in range(4))
     return ('<svg width="250" height="290" viewBox="0 0 250 290"><rect x="0" y="40" width="104" height="104" rx="12" fill="#0d3526"/>'+p+'<rect x="0" y="150" width="104" height="10" rx="5" fill="#0d3526"/>'
         '<path d="M34 252h34l-5 38H39z" fill="#ff9c8a"/><path d="M51 252c-14-12-16-26-8-38 8 10 11 22 8 38zM51 252c2-18 10-28 24-30 0 16-8 26-24 30z" fill="#8fd9b4"/>'
         '<path d="M130 290V108a56 56 0 0 1 112 0v182z" fill="#0d3526"/><path d="M140 290V108a46 46 0 0 1 92 0v182z" fill="'+col+'"/><circle cx="216" cy="196" r="6" fill="#0d3526"/>'
-        '<text x="186" y="134" text-anchor="middle" font-family="Bricolage,Onest,sans-serif" font-weight="700" font-size="'+str(34 if len(label)<=3 else 24 if len(label)<=5 else 15)+'" fill="#10211a">'+E(label[:10])+'</text></svg>')
+        '<text'+(' class="door-l"' if len(label)>5 else '')+' x="186" y="134" text-anchor="middle" font-family="Bricolage,Onest,sans-serif" font-weight="700" font-size="'+str(34 if len(label)<=3 else 24 if len(label)<=5 else 15)+'" fill="#10211a">'+(E(label) if len(label)<=10 else '')+'</text></svg>')
 def hero_card(tid,t,b,cur,pay=True):
     s=ST();due=b['due'];total=b['total'];paid=b['paid'];dd=due_date(t,cur);days=(datetime.date.fromisoformat(dd)-today()).days;pr=promise(tid,cur) or promise(tid,prevm(cur))
     back=max(0,b['bf']-paid) if days>0 else 0   # from earlier months, still unpaid
@@ -1130,7 +1144,7 @@ def hero_card(tid,t,b,cur,pay=True):
     if act:h+='<div class="acts">'+act+'</div>'
     if not pay:return card('',h)
     now_=owed_now(tid);lit,col=(4,'#8fd9b4') if due<=0.5 else (4,'#cfe0ff') if now_<=0.5 else (2,'#ffd25e') if paid>0 else (0,'#ff9c8a')   # the same lights and door the landlord sees
-    return card('','<div class="in">'+h+'</div><div class="art wonly" aria-hidden="true">'+door_art(unit_label(t),lit,col)+'</div>','hero')
+    return card('','<div class="in">'+h+'</div><div class="art" aria-hidden="true">'+door_art(unit_label(t),lit,col)+'</div>','hero')
 A2HS=('<section class="card" id="a2hs" hidden><div class="h">'+ico('home')+'Keep this on your phone</div>'
       '<div class="sub" style="margin-bottom:10px">Add this page to your Home screen and it opens like an app — no typing next time.</div>'
       '<div class="flow" style="margin:0 0 12px"><span>Chrome ⋮ menu</span><i>›</i><span>Add to Home screen</span><i>›</i><span>Add</span></div>'
@@ -1413,6 +1427,16 @@ def t_me(tid):
           +msgs+pin+card(ico('phone')+'Your landlord',cont))
     body+='<a class="btn out full" href="/logout" style="margin:4px 0 16px">'+ico('logout',18)+'Log out</a>'
     return tpage(tid,'me','My account',body)
+def night():
+    """The house at night on the login page. A drawing only: it says nothing about who lives here or who has paid."""
+    w=lambda x,y,on:'<rect x="%d" y="%d" width="13" height="17" rx="2" fill="%s"%s/><rect x="%d" y="%d" width="13" height="17" rx="2" fill="%s"%s/><rect x="%d" y="%d" width="34" height="3" rx="1.5" fill="#0d3526"/>'%(x,y,*(('#ffd25e',' class="lamp"') if on else ('#24543f','')),x+15,y,*(('#ffd25e',' class="lamp"') if on else ('#24543f','')),x-3,y+20)
+    d=lambda x,c:'<path d="M%d 180v-39a14 14 0 0 1 28 0v39z" fill="#0d3526"/><path d="M%d 180v-39a11 11 0 0 1 22 0v39z" fill="%s"/><circle cx="%d" cy="158" r="1.8" fill="#0d3526"/>'%(x,x+3,c,x+20)
+    return ('<svg viewBox="0 0 340 180" aria-hidden="true"><circle cx="292" cy="26" r="15" fill="#fff3cf"/><circle cx="285" cy="21" r="13" fill="#0d3526"/>'
+        +''.join('<circle cx="%d" cy="%d" r="1.3" fill="#b9d3c6"/>'%p for p in((24,30),(62,10),(118,18),(190,8),(238,22),(322,66),(12,84)))
+        +'<rect x="38" y="40" width="264" height="140" rx="10" fill="#174634"/><rect x="30" y="34" width="280" height="10" rx="5" fill="#24543f"/><rect x="38" y="106" width="264" height="4" fill="#24543f"/>'
+        +''.join(w(x,62,on) for x,on in((56,1),(108,0),(156,1),(204,1),(254,0)))+w(104,128,1)+w(208,128,1)+d(58,'#8fd9b4')+d(156,'#ffd25e')+d(258,'#ff9c8a')
+        +'<path d="M12 164h16l-2 16H14z" fill="#ff9c8a"/><path d="M20 164c-7-6-8-13-4-19 4 5 5 11 4 19zM20 164c1-9 5-14 12-15 0 8-4 13-12 15z" fill="#8fd9b4"/></svg>')
+NIGHT=night()
 def login_page(kind,msg='',nxt=''):
     biz=E(ST().get('name') or 'Rent')
     if kind=='tenant':
@@ -1423,10 +1447,9 @@ def login_page(kind,msg='',nxt=''):
     else:
         action,heading,foot='/admin/login','Landlord login',''
         fields='<label class="f" for="pw">Password</label><input id="pw" name="password" type="password" autocomplete="current-password" required>'
-    return (HEAD(heading)+'<body class="plain"><div class="login"><form class="card" method="post" action="'+action+'" onsubmit="if(location.hash)this.action+=location.hash"><div class="logo">'+ico('home',30)+'</div>'
-            '<div style="text-align:center"><div class="sub" style="font-weight:700">'+biz+'</div><h1 style="margin:2px 0 14px;font-size:22px">'+heading+'</h1></div>'
+    return (HEAD(heading)+'<body class="plain"><div class="login gate"><div class="scene"><div class="nm">'+biz+'</div>'+NIGHT+'</div><div class="side"><form class="card" method="post" action="'+action+'" onsubmit="if(location.hash)this.action+=location.hash"><h1>'+heading+'</h1>'
             +('<div class="err" role="alert">'+E(msg)+'</div>' if msg else '')+fields+'<button class="btn full" style="margin-top:16px">Log in</button>'
-            +('<p class="sub" style="text-align:center;margin:12px 0 0">'+foot+'</p>' if foot else '')+'</form></div>'+TJS+'</body></html>')
+            +('<p class="sub" style="text-align:center;margin:12px 0 0">'+foot+'</p>' if foot else '')+'</form></div></div>'+TJS+'</body></html>')
 def tenant_login(msg='',nxt=''):return login_page('tenant',msg,nxt)
 def safe_next(x):return x if re.fullmatch(r'/(?![/\\])[\w\-./?=&%#]*',x or '') else '/'
 def admin_login(msg=''):return login_page('admin',msg)
