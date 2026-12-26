@@ -457,6 +457,9 @@ main>.card:nth-of-type(2){animation-delay:.06s}main>.card:nth-of-type(3){animati
 .empty{text-align:center;color:var(--mute);padding:16px 8px}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;font-size:14.5px}.kv>span:nth-child(odd){color:var(--mute)}.kv>span:nth-child(even){font-weight:700}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:2px;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(8px + env(safe-area-inset-bottom))}
+.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 6px}.apps a{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--ink);text-decoration:none;font-size:12px;font-weight:700;text-align:center;line-height:1.25;overflow-wrap:anywhere}
+.apps i{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-style:normal}.apps a:active i{transform:scale(.94)}.apps .off{font-size:11px;color:var(--pri);font-weight:700}
+.loc .grow{flex:1;min-width:0;overflow-wrap:anywhere}.loc{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.loc .rb{width:44px;height:44px;flex:none;border-radius:14px;display:grid;place-items:center;text-decoration:none}
 .tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;color:var(--mute);text-decoration:none;font-size:11px;font-weight:700;border-radius:12px}
 .tabs a.on{color:var(--pri);background:var(--soft)}
 .cats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
@@ -534,6 +537,16 @@ try{const r=await fetch(f.dataset.post,{method:'POST',headers:{'Content-Type':'a
 bs.forEach(b=>b.disabled=false);if(j.error){toast(j.error);if(j.reload)setTimeout(()=>location.reload(),1800);return}const wo=j.wa?openWA(j.wa):false;if(j.go){location.href=j.go+(wo?'&wa=1':'');return}toast(j.msg||'Saved');if(j.reset)f.reset();if(j.wa&&!wo){waSheet(j.wa,j.reload?()=>location.reload():null);return}if(j.reload)setTimeout(()=>location.reload(),900)});
 })();</script>"""
 ICON={'home':'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+'ball':'<circle cx="12" cy="12" r="9"/><path d="M12 7.5l4.3 3.1-1.6 5H9.3l-1.6-5z"/><path d="M12 3v4.5M20.6 9.3l-4.3 1.3M17.3 19.3l-2.6-3.7M6.7 19.3l2.6-3.7M3.4 9.3l4.3 1.3"/>',
+'food':'<path d="M6 3v7a2 2 0 0 0 4 0V3M8 12v9M17 3c-2 1.5-3 4-3 7v3h3zM17 13v8"/>',
+'cart':'<circle cx="9" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/><path d="M3 4h2.5l2.2 11h10l2-8H6.2"/>',
+'work':'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
+'tag':'<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.4"/>',
+'car':'<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/>',
+'wash':'<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="13" r="4.5"/><path d="M7.5 6.3h.01M11 6.3h5"/>',
+'gas':'<path d="M12 3c1 3.5 5 5.5 5 10.5a5 5 0 0 1-10 0c0-2 1-3 2-4 .4 1.4 1 2 1.700 2.200C10.500 8.500 11 5.500 12 3z"/>',
+'play':'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>',
+'star':'<path d="M12 3l2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z"/>',
 'bill':'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
 'receipt':'<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
 'wrench':'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
@@ -856,6 +869,21 @@ def cams_for(t):
     """Camera links the landlord shares with tenants (current tenants only)."""
     if t.get('moveOut'):return []
     return [c for c in (ST().get('cameras') or []) if isinstance(c,dict) and c.get('tenants') and CAM_OK.match(str(c.get('url') or '').strip())]
+# ---- apps and services the landlord picked: plain links, nothing about the tenant is passed on ----
+APPTONE={'ball':'ok','food':'warn','cart':'info','work':'vio','tag':'bad','car':'grey','wash':'info','gas':'warn','drop':'info','bolt':'warn','play':'bad','wrench':'grey','phone':'ok','star':'vio'}
+def apps_card():
+    top=loc=''
+    for a in (ST().get('apps') or []):
+        if not isinstance(a,dict):continue
+        nm=str(a.get('name') or '').strip();to=str(a.get('to') or '').strip();off=str(a.get('offer') or '').strip();k=a.get('icon') if a.get('icon') in APPTONE else 'star';ph=p9(to)
+        if not nm:continue
+        if re.match(r'https?://\S+$',to,re.I):
+            top+='<a href="'+E(to)+'" target="_blank" rel="noopener noreferrer"><i class="'+APPTONE[k]+'">'+ico(k,26)+'</i>'+E(nm)+('<span class="off">'+E(off)+'</span>' if off else '')+'</a>'
+        elif re.fullmatch(r'[+\d\s()-]{9,20}',to) and re.fullmatch(r'[17]\d{8}',ph):
+            loc+=('<div class="loc"><span class="ic '+APPTONE[k]+'">'+ico(k,20)+'</span><div class="grow"><div>'+E(nm)+'</div>'+('<div class="sub" style="color:var(--pri);font-weight:700">'+E(off)+'</div>' if off else '')+'</div>'
+                  '<a class="rb ok" href="tel:+254'+ph+'" aria-label="Call '+E(nm)+'">'+ico('phone',20)+'</a><a class="rb ok" href="https://wa.me/254'+ph+'" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp '+E(nm)+'">'+ico('chat',20)+'</a></div>')
+    if not top and not loc:return ''
+    return card(ico('star')+'Apps and services',('<div class="apps">'+top+'</div>' if top else '')+('<div style="margin-top:14px">'+loc+'</div>' if loc else ''))
 def t_cameras(tid):
     rows=''
     for c in cams_for(DB['tenants'][tid]):
@@ -1070,7 +1098,7 @@ def t_home(tid):
     A=alerts(tid);seen=SEEN.get(tid,0);acts=[a for a in A if a['act']]
     if isinstance(PINS.get(tid),dict) and PINS[tid].get('w'):body+=card(ico('lock')+'Choose a stronger PIN','<div class="sub" style="margin-bottom:10px">Your PIN is easy to guess. Choose a new one with 6 digits.</div><a class="btn ghost full" href="/me#pin">Change my PIN</a>','act')
     if acts:body+=card(ico('alert')+'Needs your answer',''.join(line(a['icon'],a['tone'],a['title'],a['sub'],'',a['href']) for a in acts),'act')
-    body+=welcome_card(t)+streak_card(tid,t)
+    body+=welcome_card(t)+('' if gone(t) else apps_card())+streak_card(tid,t)
     for n in active_notices()[:2]:
         body+=card(ico('megaphone')+E(n.get('title')),'<div>'+E(n.get('body')).replace('\n','<br>')+'</div><div class="sub" style="margin-top:8px">'+dl(n.get('date'))+'</div>','notice')
     body+=refer_card(tid,t)

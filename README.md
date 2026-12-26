@@ -35,6 +35,7 @@ Landlord app at `/admin`; tenants log in at `/` with their phone number and PIN.
 - **Rewards (optional):** More → *Rewards for tenants*: an amount after so many months on time, and for a referral. When one is earned you get an alert; one tap takes it off the tenant's rent and tells them.
 - **Meter photos:** tap 📷 beside a reading to attach a photo of the meter; tenants see it on that month's bill.
 - **Camera links:** People → 📹 Cameras. Paste the link to each camera's live video (your DVR's web address, an RTSP link for the VLC app, or a share link from the camera's app) and tick the ones tenants may open. Tenants get a *Compound cameras* button on Home. The app only shows the links; the video never passes through it. Tenants can see the link itself, so if it holds a DVR login, use a view-only user for those cameras.
+- **Apps and services:** More → Apps and services for tenants. Tick ready-made links (football scores, Glovo, Naivas, jobs and so on) and add your own contacts, such as gas delivery, with an offer. Tenants see them on Home once you tap Save. They are plain links; no tenant details are passed on.
 - **Backup:** More → Backup downloads one file with all records, PINs, photos and documents. The file has no password, so keep it somewhere private. *Restore from backup* checks the whole file first, then puts it back (the replaced records are kept in `RENT_DATA/backup/`).
 
 ## Homedroid deployment settings
