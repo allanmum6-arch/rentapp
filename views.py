@@ -10,11 +10,13 @@ NAV={'admin':[('/','Clients'),('/payments','Payments'),('/price','Price'),('/log
     'caretaker':[('/','Today'),('/houses','Houses'),('/repairs','Repairs'),('/more','More')]}
 def head(title):return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d3526">'
     '<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><title>'+E(title)+' · Bomaly</title><link rel="stylesheet" href="/style.css?'+CV+'"></head>')
+ACCESS=[0]
 def page(u,tab,title,hero,body,msg=''):
     """hero: what stands in the dark panel under the title. msg: ('text', is_error)."""
     c=one('select * from clients where id=?',u['client']) if u.get('client') else None
     biz=c['name'] if c else 'Bomaly';nav=''.join('<a href="%s"%s>%s</a>'%(h,' class="on" aria-current="page"' if h==tab else '',t) for h,t in NAV[u['role']])
     ro='<div class="msg e">This account is read-only. You can see everything, but not add or change anything. '+('Pay your Bomaly bill to open it again.' if u['role']=='holder' else '')+'</div>' if c and c['status']!='active' else ''
+    if u['role'] in('admin','holder') and time.time()-ACCESS[0]<86400:ro+='<div class="msg e">Cloudflare Access is asking people to log in before they reach Bomaly. Parents with a pay link, tenants and owners are stopped there. In Cloudflare Zero Trust, under Access, take this address out of the application.</div>'
     m='<div class="msg%s" role="status">%s</div>'%(' e' if msg[1] else '',E(msg[0])) if msg else ''
     return head(title)+'<body><header class="hero"><div class="top"><h1>'+E(title)+'</h1><span class="d">'+E(biz)+'</span></div>'+hero+'</header><main>'+m+ro+body+'</main><nav class="tabs" aria-label="Main">'+nav+'</nav></body></html>'
 def gate(title,inner,msg=''):return head(title)+'<body><div class="gate"><div class="sc2"><div class="nm">Bomaly</div>'+NIGHT+'</div>'+inner.replace('%%ERR%%','<div class="msg e" role="alert">'+E(msg)+'</div>' if msg else '')+'</div></body></html>'

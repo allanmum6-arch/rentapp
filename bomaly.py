@@ -58,6 +58,7 @@ class B(BASE['H']):
     # ---- plumbing ----
     def answer(s,fn):
         s.out=None;p=s.path.split('?')[0];h=s.headers.get('Host','')
+        if s.local() and s.headers.get('Cf-Access-Jwt-Assertion'):V.ACCESS[0]=time.time()   # Cloudflare asks everybody to log in before they get here
         HERE.url=('https' if s.https() else 'http')+'://'+h if re.fullmatch(r'[\w.\-]+(:\d+)?|\[[0-9a-f:]+\](:\d+)?',h,re.I) else ''
         try:fn()
         except Stop:pass
@@ -145,7 +146,7 @@ class B(BASE['H']):
     def read_(s):
         p=urlsplit(s.path).path
         if p in STATIC:return s.send(BASE['Path'](ROOT+p),type=STATIC[p],hdr={'Cache-Control':'public, max-age=31536000, immutable' if p!='/icon-192.png' else 'public, max-age=86400'})
-        m=re.fullmatch(r'/p/([\w-]{20,30})(?:/s/(\w+))?',p)   # a pay link: no login, one house
+        m=re.fullmatch(r'(?:/login)?/+p/([\w-]{20,30})(?:/s/(\w+))?/?',p)   # a pay link: no login, one house
         if m:
             x=K.live(m[1])
             if m[2]:

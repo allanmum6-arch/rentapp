@@ -12,9 +12,24 @@ DATA=os.path.abspath(os.path.expanduser(os.environ.get('BOMALY_DATA') or ROOT+'/
 try:os.makedirs(DATA+'/b',exist_ok=True);os.makedirs(DATA+'/backup',exist_ok=True)
 except OSError as e:raise SystemExit('Cannot use the records folder %s (%s). Set BOMALY_DATA to a folder the app can write to.'%(DATA,e))
 for k in [k for k in os.environ if k.startswith(('MPESA_','RENT_')) or k=='ADMIN_PASSWORD']:os.environ.pop(k)   # settings of the single rent app never leak in here
-URL=(os.environ.get('BOMALY_URL') or '').strip().rstrip('/')
+LAN=re.compile(r'(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[\w-]+\.local)(:\d+)?$',re.I)
+def clean_url(x):
+    """Only the address itself. People paste what the browser shows, with /login behind it or without http in front."""
+    m=re.match(r'\s*(?:(https?):/*)?([\w.\-]+(?::\d+)?)',x or '',re.I)
+    return (m[1].lower() if m[1] else 'http' if LAN.match(m[2]) else 'https')+'://'+m[2].lower() if m else ''
+URL=clean_url(os.environ.get('BOMALY_URL'))
+def on_lan(u):return bool(LAN.match(re.sub(r'^https?://','',u or '')))
 HERE=threading.local()   # the address of the request being answered, used in links when BOMALY_URL is not set
-def base_url():return URL or getattr(HERE,'url','')
+def base_url():
+    h=getattr(HERE,'url','');m=re.match(r'http://(?:localhost|127\.[\d.]+)(:\d+)?$',h)
+    if m and not os.environ.get('BOMALY_NOW'):   # opened on the phone that runs Bomaly: nobody else can use that address
+        import socket
+        k=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+        try:k.connect(('192.168.1.1',9));ip=k.getsockname()[0]
+        except OSError:ip=''
+        finally:k.close()
+        h='http://'+ip+(m[1] or '') if ip and not ip.startswith('127.') else ''
+    return h if h and on_lan(URL) and on_lan(h) else URL or h or getattr(HERE,'url','')   # a house address in the settings may have an old port: the one in use is right
 TZ=datetime.timezone(datetime.timedelta(hours=3))
 def now():
     f=os.environ.get('BOMALY_NOW')   # tests only
