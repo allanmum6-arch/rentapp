@@ -2,7 +2,7 @@
 import test_bomaly as T,sys,os,datetime
 from playwright.sync_api import sync_playwright
 OUT=sys.argv[1] if len(sys.argv)>1 else '/tmp/bmshots';os.makedirs(OUT,exist_ok=True);check=T.check
-S=T.Srv(9480);W=T.seed(S);SUN,BAR,KIL,ZUR=(W.B[k] for k in('Sunrise','Baraka','Kilima','Zuri Flats'))
+S=T.Srv(9480,{'BOMALY_MPESA_BASE':'http://127.0.0.1:9'});W=T.seed(S);SUN,BAR,KIL,ZUR=(W.B[k] for k in('Sunrise','Baraka','Kilima','Zuri Flats'))
 # fuller buildings, so pages look the way they will
 P=[('Asha Noor',1),('Brian Oduor',1),('Carol Chebet',0),('David Maina',1),('Esther Wairimu',1),('Felix Barasa',0),('Gladys Moraa',1),('Hassan Ali',1),('Irene Atieno',1),('James Kariuki',0),('Kevin Mutua',1),('Lilian Akinyi',1)]
 for i,(n,pd) in enumerate(P):
@@ -11,13 +11,15 @@ for i,(n,pd) in enumerate(P):
 W.a.api(BAR,'db/payments/p1',{'tenantId':'tu1','amount':8000,'date':'2026-12-05','method':'Bank','rno':0});W.a.api(SUN,'db/expenses/x',{'cat':'Plumber','amount':1500,'date':'2026-12-07','note':'Leak in A1'})
 W.m.post('/report',w=SUN+':u1',cat='Other',text='Kitchen sink is blocked',cost='1500');W.m.post('/report',w=KIL+':',cat='Other',text='Water pump stopped',cost='18000');W.a.post('/ask/new',b=SUN,what='Paint the gate',amount='4200')
 W.ann.t('/t/code',{'code':'RCV1234567','amount':'5000','date':'2026-12-09'})
+for a_,nm,ac in((6500,'CAROL CHEBET 0702000002',''),(6500,'JAMES KARIUKI 0702000009',''),(3000,'MARY WANJIKU KARIUKI 0799111222',''),(5000,'STEPHEN KIP 0798000111','')):W.a.post('/paste',text='TLA%07d Confirmed. You have received Ksh%s from %s on 9/12/26 at 9:14 AM New M-PESA balance is Ksh1.00'%(a_+len(nm)*7,format(a_,','),nm))
+W.a.post('/building/%s/mpesa'%SUN,m_KEY='k',m_SECRET='s',m_PASSKEY='p',m_SHORTCODE='400200',m_TILL='',m_ENV='');W.g.post('/paste',text='TLB0000001 Confirmed. You have received Ksh900.00 from OUMA JO 0798000112 on 9/12/26 at 9:14 AM')
 bigs=[W.admin.post('/client/new',kind=k,name=n,person=n+' Person',phone=p,fm='2026-12') for k,n,p in(('agent','Nyumba Bora Agencies Limited','0722000005'),('landlord','Mama Tabitha','0722000006'))]
 errs=[];pw=sync_playwright().start();br=pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']);U='http://127.0.0.1:9480'
 def ctx(c=None,w=390,h=844,dark=False):
     x=br.new_context(viewport={'width':w,'height':h},timezone_id='Africa/Nairobi',color_scheme='dark' if dark else 'light')
     if c:x.add_cookies([{'name':k,'value':v,'url':U} for k,v in c.ck.items()])
     g=x.new_page();g.on('pageerror',lambda e:errs.append(str(e)));g.on('dialog',lambda d:d.accept());g.clock.install(time=datetime.datetime.fromisoformat('2026-12-10T10:00:00+03:00'));return g
-PG={'admin':(W.admin,['/','/client/new','/client/'+W.prime,'/payments','/price','/log','/more']),'agent':(W.a,['/','/money','/repairs','/team','/more','/statement?owner='+W.grace,'/building/new','/team/new','/ask/new','/team/'+W.grace,'/building/'+SUN,'/log']),'owner':(W.g,['/','/statement','/more']),'care':(W.m,['/','/houses','/repairs','/report','/more']),'tenant':(W.ann,['/','/pay','/requests']),'login':(None,['/'])}
+PG={'admin':(W.admin,['/','/client/new','/client/'+W.prime,'/payments','/price','/log','/more']),'agent':(W.a,['/','/money','/paste','/repairs','/team','/more','/statement?owner='+W.grace,'/building/new','/team/new','/ask/new','/team/'+W.grace,'/building/'+SUN,'/log']),'owner':(W.g,['/','/paste','/statement','/more']),'care':(W.m,['/','/houses','/repairs','/report','/more']),'tenant':(W.ann,['/','/pay','/requests']),'login':(None,['/'])}
 WIDE="(()=>{const b=[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>innerWidth+1&&!e.closest('.sc,.chips,.street,nav')});return [document.documentElement.scrollWidth-innerWidth,b.slice(0,3).map(e=>e.outerHTML.slice(0,90))]})()"
 for who,(c,L) in PG.items():
     for w,h in((360,740),(1280,800)):
@@ -53,7 +55,7 @@ g=ctx(W.m);g.goto(U+'/');open('/tmp/m.png','wb').write(open(T.SRC+'/icon-192.png
 # owner approves
 g=ctx(W.g);g.goto(U+'/');g.click('button:has-text("Approve")');g.wait_for_selector('.msg');check('owner approves in the browser','sees your answer' in g.inner_text('.msg'))
 # tenant sends a code
-g=ctx(W.eve);g.goto(U+'/pay');g.fill('#cd_a','7000');g.fill('#cd_c','SKL9876543');g.click('text=Send the code');g.wait_for_timeout(800);check('tenant sends a code in the browser',S.sql("select status from codes where code='SKL9876543'"),g.inner_text('body')[:300]);g.clock.run_for(3000);g.wait_for_timeout(600);g.screenshot(path=OUT+'/tenant-code-390.png',full_page=True)
+g=ctx(W.eve);g.goto(U+'/pay');g.fill('#cd_m','SKL9876543 Confirmed. Ksh7,000.00 sent to ZURI FLATS on 9/12/26 at 9:14 AM. New M-PESA balance is Ksh1.00.');g.click('button:text-is("Send")');g.wait_for_timeout(800);check('tenant sends a code in the browser',S.sql("select status from codes where code='SKL9876543'"),g.inner_text('body')[:300]);g.clock.run_for(3000);g.wait_for_timeout(600);g.screenshot(path=OUT+'/tenant-code-390.png',full_page=True)
 g=ctx(W.z);g.goto(U+'/money');g.click('button:text-is("Confirm")');g.wait_for_selector('.msg');check('landlord confirms it','Added' in g.inner_text('.msg') and any(p.get('ref')=='SKL9876543' for p in S.db(ZUR)['payments'].values()))
 g=ctx(W.a,dark=True);g.goto(U+'/');g.screenshot(path=OUT+'/agent-dark-390.png',full_page=True)
 check('no script errors',not errs,errs[:4]);check('nothing missing',not bad,bad[:6]);br.close();pw.stop()

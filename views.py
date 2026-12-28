@@ -1,5 +1,6 @@
 """Bomaly pages for the admin, the account holder, owners and caretakers. Tenants keep the rent app's own pages."""
 from core import *
+import pay as P
 from urllib.parse import quote
 STYLE=open(ROOT+'/style.css',encoding='utf-8').read();CV=hashlib.sha256(STYLE.encode()).hexdigest()[:8]
 WHO={'admin':'Admin','holder':'Account holder','owner':'Owner','caretaker':'Caretaker'}
@@ -48,6 +49,46 @@ def month_chips(path,m,start,extra=''):
 def summary(b):
     H=houses(eng(b['id']));occ=[h for h in H if h['tid']]
     return {'H':H,'occ':len(occ),'paid':sum(h['due']<=.5 for h in occ),'owed':sum(h['due'] for h in occ if h['due']>.5),'win':['v' if not h['tid'] else 'l' if h['due']<=.5 else '' for h in H]}
+def when(x):
+    d=x[:10];h=x[11:16];return ('Today' if d==str(today()) else dl(d)[:-5])+(' '+h if h and h!='00:00' else '')
+def tenant_options(B,sel='',names=True):
+    out='<option value="">Choose the house</option>'
+    for b in B:
+        o=''.join(opt(b['id']+':'+h['tid'],h['label']+(' · '+h['name'] if h['name'] and names else ''),sel) for h in houses(eng(b['id'])) if h['tid'])
+        if o:out+='<optgroup label="'+E(b['name'])+'">'+o+'</optgroup>' if len(B)>1 else o
+    return out
+def from_line(r):
+    p=r['phone'] or '';p='' if re.fullmatch(r'[0-9a-f]{64}',p) else tel_show(msisdn(p)) if msisdn(p) else re.sub(r'\s+','',p)
+    return E(' '.join(x for x in(r['name'] or 'Name not given',p) if x))+(' · typed account <b>'+E(r['ref'])+'</b>' if r['ref'] else '')
+def maybe(h):
+    bid,_,tid=h.partition(':');e=eng(bid);t=e['DB']['tenants'].get(tid);return 'Could be '+E(one('select name from buildings where id=?',bid)['name']+' '+e['unit_label'](t))+'. Only part of the name or number agrees.' if t else ''
+def match_cards(u,back):
+    L=P.inbox(u);BB=buildings(u);out=''
+    for r in L:
+        B=[b for b in P.pool(r) if b['id'] in {x['id'] for x in BB}]
+        out+='<div class="c"><div class="r" style="padding-top:0"><b style="font-size:20px">'+kes(r['amount'])+'</b><span class="m">'+E(when(r['at']))+'</span></div><div class="m">'+from_line(r)+'<br>Code '+E(r['id'])+'</div><form method="post" action="/match">'+hid('id',r['id'])+hid('back',back)+'<label for="w_%s">Whose rent is it?</label><select id="w_%s" name="who">%s</select>'%(r['id'],r['id'],tenant_options(B,r['hint'],can(u,'names')))+('<p class="m" style="margin:6px 0 0">'+(maybe(r['hint'][1:]) if r['hint'][0]=='?' else 'This looks like the right tenant. Check it, then save.')+'</p>' if r['hint'] else '')+'<div class="bs"><button class="btn y" name="to" value="save">Save</button><button class="btn x" name="to" value="skip">Not rent</button></div></form></div>'
+    return out
+def payments_block(u,back='/money'):
+    """Payments that came in: those to match first, then what was recorded without anybody's help."""
+    m=match_cards(u,back);D=P.inbox(u,('done',),25);S=P.inbox(u,('skip',),5);bn={b['id']:b for b in buildings(u)}
+    x='<div class="bs" style="margin-bottom:12px"><a class="btn y" href="/paste">Paste M-Pesa messages</a></div>'
+    if m:x+='<h2>Payments to match</h2><p class="m" style="margin:0 4px 10px">Bomaly remembers your answer: next time this person pays, it goes to the same house.</p><div class="cols">'+m+'</div>'
+    if D:
+        def row(r):
+            b=bn.get(r['building']);e=eng(b['id']) if b else None;t=e['DB']['tenants'].get(r['tenant']) if e else None
+            return '<div><div class="r" style="padding:0"><b>'+E((b['name']+' '+e['unit_label'](t)) if t else 'Former tenant')+'</b><b>'+money(r['amount'])+'</b></div><div class="m">'+E(when(r['at']))+' · '+E((t or {}).get('name') or '')+' · '+E(r['how'] or '')+'</div>'+('<details><summary class="s">Wrong house?</summary><div class="m">Paid by '+from_line(r)+', code '+E(r['id'])+'</div>'+btn('/match','Take it off this house','x full',hid('id',r['id'])+hid('to','undo')+hid('back',back),'Take this payment off this house? You can then choose the right one.')+'</details>' if t and u['role']=='holder' and r['how'] not in('M-Pesa prompt','already recorded','already typed in by hand') else '')+'</div>'
+        x+='<h2>Recorded for you</h2><div class="c rows">'+''.join(row(r) for r in D[:6])+('<details><summary>Show '+str(len(D)-6)+' more</summary><div class="rows" style="margin-top:12px">'+''.join(row(r) for r in D[6:])+'</div></details>' if len(D)>6 else '')+'</div>'
+    if S:x+='<details><summary>Marked “not rent” ('+str(len(S))+')</summary><div class="c rows" style="margin-top:10px">'+''.join('<div><div class="r" style="padding:0"><span>'+from_line(r)+'</span><b>'+money(r['amount'])+'</b></div>'+btn('/match','It is rent after all','',hid('id',r['id'])+hid('to','back')+hid('back',back))+'</div>' for r in S)+'</div></details>'
+    return x
+def paste_page(u,msg,text='',done=None):
+    x=''
+    if done is not None:
+        ok=[r for r in done if r['status']=='done'];op=[r for r in done if r['status'] in('open','held')];bn={b['id']:b['name'] for b in buildings(u)}
+        x+='<div class="c rows">'+''.join('<div><div class="r" style="padding:0"><b>'+money(r['amount'])+'</b><span class="ok b">'+E((bn.get(r['building'],'')+' '+eng(r['building'])['unit_label'](eng(r['building'])['DB']['tenants'].get(r['tenant']) or {})) if r['building'] else 'Recorded')+'</span></div><div class="m">'+from_line(r)+' · '+E(r['how'])+'</div></div>' for r in ok)+''.join('<div><div class="r" style="padding:0"><b>'+money(r['amount'])+'</b><span class="amb b">'+('Choose the house' if r['status']!='skip' else 'Not rent')+'</span></div><div class="m">'+from_line(r)+'</div></div>' for r in done if r['status']!='done')+'</div>'
+        if op:x+='<a class="btn y full" href="%s">Match %d payment%s</a>'%('/money' if u['role']=='holder' else '/',len(op),'' if len(op)==1 else 's')
+    x+='<form class="c" method="post" action="/paste" style="margin-top:14px"><label for="text">'+('Paste more messages' if done is not None else 'M-Pesa messages')+'</label><textarea id="text" name="text" rows="8" required placeholder="TLA1B2C3D4 Confirmed. You have received Ksh5,000.00 from…">'+E(text)+'</textarea><p class="m">One or many at once. Messages that are already recorded are passed over, so you can paste them all.</p><button class="btn y full">Record the payments</button></form>'
+    x+='<div class="c"><h3>Quicker on your phone</h3><p class="m" style="margin-bottom:0">Open Bomaly in Chrome, tap the menu, then Add to Home screen. After that, press and hold an M-Pesa message, tap Share and choose Bomaly.</p></div>'
+    return page(u,'/money' if u['role']=='holder' else '/','M-Pesa messages','<div class="d">For Pochi, personal numbers, and banks or SACCOs that send a message.</div>','<div class="nar">'+x+'</div>',msg)
 def pays_into(b,t):
     if not t:return ''
     if t['payto']=='owner' and b['owner']:return 'the owner'
@@ -127,7 +168,7 @@ def holder_home(u,msg,q):
     W=waiting(u,V);body+='<h2>Waiting for you</h2>'+('<div class="c rows">'+''.join('<div><a class="b" href="%s">%s</a><div class="m">%s</div></div>'%(h,E(t),E(d)) for h,t,d in W)+'</div>' if W else '<div class="c m">Nothing right now.</div>')
     return page(u,'/',greet()+', '+first(u['name']),hero,body,msg)
 def waiting(u,B):
-    out=[]
+    n=[r for r in P.inbox(u) if {b['id'] for b in P.pool(r)}&{b['id'] for b in B}];out=[('/money','%d payment%s to match, %s'%(len(n),'' if len(n)==1 else 's',kes(sum(r['amount'] for r in n))),'The money came in, but Bomaly is not sure whose rent it is')] if n else []
     for b in B:
         e=eng(b['id'])
         for a in rows("select * from asks where building=? and status='holder' order by created",b['id']):out.append(('/repairs',a['what']+', '+b['name'],('For '+kes(a['amount']) if a['amount'] else 'No cost given')+('. '+a['note'] if a['note'] else '')))
@@ -152,6 +193,7 @@ def code_cards(u,B,back):
 def money_page(u,msg,q):
     B=buildings(u);O=rows("select * from users where client=? and role='owner' order by name",u['client']);ago=[terms(b['id'])[0]['month'] for b in B if terms(b['id'])];start=min(ago or [cur()]);m=q.get('m','') if re.fullmatch(r'20\d\d-(0[1-9]|1[0-2])',q.get('m','')) and start<=q['m']<=cur() else cur()
     X={b['id']:month_of(b,m) for b in B};fee_=sum(x['fee'] for b,x in((b,X[b['id']]) for b in B) if b['owner']);got=sum(x['in'] for x in X.values());spent=sum(x['spent'] for x in X.values());body=month_chips('/money',m,start)
+    body+=payments_block(u)
     codes=code_cards(u,B,'/money')
     if codes:body+='<h2>To confirm</h2><div class="cols">'+codes+'</div>'
     own=[o for o in O if any(b['owner']==o['id'] for b in B)]
@@ -236,7 +278,21 @@ def building_form(u,b,msg='',f=None):
     if not b:x+='<div class="two"><div>'+fld('wr','Water, KES a unit',g('wr',''),more='inputmode="decimal"')+'</div><div>'+fld('er','Electricity, KES a unit',g('er',''),more='inputmode="decimal"')+'</div></div>'+fld('gb','Garbage, KES a month',g('gb',''),more='inputmode="decimal"')
     x+='<button class="btn y full" style="margin-top:16px">'+('Save' if b else 'Add the building')+'</button></form>'
     if b:
-        P=e['MP'];on=e['mp_on']();st=e['MP_STATE'];x+='<div class="c"><h3>M-Pesa prompts</h3><p class="m">'+('On, for '+('till '+E(P['TILL']) if P['TILL'] else 'Paybill '+E(P['SHORTCODE']))+(' (sandbox test)' if P['ENV']=='sandbox' else '')+'. Payments record themselves.'+(' <span class="red">Safaricom refused the last connection: '+E(st['msg'])+'</span>' if st['ok'] is False else '') if on else 'Off. Whoever owns the till or Paybill gets these from Safaricom’s Daraja website. The money goes straight to that till or Paybill. Bomaly never holds it.')+'</p><details><summary>'+('Change' if on else 'Switch on')+'</summary><form method="post" action="/building/'+b['id']+'/mpesa" autocomplete="off">'+''.join(fld('m_'+k,l,P[k] if k in('SHORTCODE','TILL') else '',more='autocomplete="off" '+('placeholder="Saved. Leave empty to keep it."' if P[k] and k not in('SHORTCODE','TILL') else '')) for k,l in(('SHORTCODE','Paybill, or the till’s store number'),('TILL','Till number (leave empty for a Paybill)'),('KEY','Consumer key'),('SECRET','Consumer secret'),('PASSKEY','Passkey')))+'<label for="m_ENV">Use</label><select id="m_ENV" name="m_ENV">'+opt('','Live, real money',P['ENV'])+opt('sandbox','Safaricom’s sandbox, for testing',P['ENV'])+'</select><button class="btn k full" style="margin-top:14px">Save</button></form>'+(btn('/building/'+b['id']+'/mpesa','Switch off','x full',hid('off','1'),'Switch M-Pesa prompts off for this building?') if on else '')+'</details></div><a class="btn w full" href="/b/'+b['id']+'/admin">Open houses, tenants and rent</a>'
+        K=e['MP'];on=e['mp_on']();st=e['MP_STATE'];x+='<div class="c"><h3>M-Pesa for this building</h3><p class="m">'+('On, for '+('till '+E(K['TILL']) if K['TILL'] else 'Paybill '+E(K['SHORTCODE']))+(' (sandbox test)' if K['ENV']=='sandbox' else '')+'. Tenants can pay with a prompt on their phone, and it records itself.'+(' <span class="red">'+('Safaricom could not be reached just now.' if 'urlopen' in str(st['msg']) else 'Safaricom refused the last connection: '+E(st['msg']))+'</span>' if st['ok'] is False else '') if on else 'Off. Whoever owns the till or Paybill gets the keys from Safaricom’s Daraja website. The money goes straight to that till or Paybill. Bomaly never holds it.')+'</p>'
+        twin={json.loads(o['mpesa']).get('SHORTCODE'):o for o in buildings(u) if o['id']!=b['id'] and o['mpesa'] and json.loads(o['mpesa']).get('SHORTCODE')!=K['SHORTCODE']}
+        x+=''.join('<div style="margin-bottom:10px">'+btn('/building/'+b['id']+'/mpesa','Use the same Paybill as '+E(o['name']),'k full',hid('same',o['id']))+'</div>' for o in twin.values())
+        x+='<details><summary>'+('Change the keys' if on else 'Put in the keys')+'</summary><form method="post" action="/building/'+b['id']+'/mpesa" autocomplete="off">'+''.join(fld('m_'+k,l,K[k] if k in('SHORTCODE','TILL') else '',more='autocomplete="off" '+('placeholder="Saved. Leave empty to keep it."' if K[k] and k not in('SHORTCODE','TILL') else '')) for k,l in(('SHORTCODE','Paybill, or the till’s store number'),('TILL','Till number (leave empty for a Paybill)'),('KEY','Consumer key'),('SECRET','Consumer secret'),('PASSKEY','Passkey')))+'<label for="m_ENV">Use</label><select id="m_ENV" name="m_ENV">'+opt('','Live, real money',K['ENV'])+opt('sandbox','Safaricom’s sandbox, for testing',K['ENV'])+'</select><button class="btn k full" style="margin-top:14px">Save</button></form>'+(btn('/building/'+b['id']+'/mpesa','Switch off','x full',hid('off','1'),'Switch M-Pesa off for this building?') if on else '')+'</details></div>'
+        if on:
+            t=P.till_of(b);px=P.prefix(b['id']);hs=next((h['label'] for h in houses(e)),'A1')
+            x+='<div class="c"><h3>Payments made without the prompt</h3>'
+            if P.listening(t):
+                x+='<p class="m"><b class="ok">On.</b> '+('Safaricom reports each payment as it happens. ' if t['reg']=='ok' else '')+('Every 10 minutes Bomaly also asks for the last 48 hours, so nothing is missed when it was off. ' if t['pull'] else '')+'Last payment heard: '+(E(when(t['heard'])) if t['heard'] else 'none yet. Pay KES 10 to test it')+'.</p>'
+            else:x+='<p class="m">Off. When it is on, a tenant can pay from the M-Pesa menu and the rent still records itself. Safaricom sends the payment to '+(E(URL) if URL.startswith('https://') else 'Bomaly’s own https address, which is not set yet')+'.</p>'
+            for m in(t['regmsg'],t['pullmsg']):
+                if m:x+='<p class="m red">'+E(m)+'</p>'
+            if t['reg']!='ok' or not t['pull']:x+='<form method="post" action="/building/'+b['id']+'/listen">'+fld('number','Safaricom number registered for this Paybill or till',t['number'],'tel','placeholder="07XX XXX XXX"')+'<p class="m">Needed for the 48-hour catch-up. Safaricom has it on the Paybill’s details.</p><button class="btn y full">'+('Finish switching on' if P.listening(t) else 'Switch it on')+'</button></form>'
+            x+=('<div class="r"><span>Account number tenants type</span><b>'+E(px+hs)+'</b></div>'+('<p class="m">This Paybill is shared with '+E(', '.join(o['name'] for o in P.shares(b)))+', so the house number starts with '+E(px)+'. It is on each tenant’s Pay page and bill.</p>' if px else '') if not K['TILL'] else '<p class="m">A till has no account number. Bomaly finds the house from the payer’s phone number and name, and asks you only the first time.</p>')+'</div>'
+        x+='<a class="btn w full" href="/b/'+b['id']+'/admin">Open houses, tenants and rent</a>'
         if len(T)>1:x+='<h2>Terms</h2><div class="c">'+''.join('<div class="r"><span>From %s</span><span>%s%% %s<br><span class="m">%s</span></span></div>'%(E(ml(y['month'])),fmt(y['pct']),'of rent' if y['base']=='rent' else 'of everything','into the owner’s account' if y['payto']=='owner' else 'into your account') for y in T)+'</div>'
     return page(u,'/',b['name'] if b else 'Add a building','',x+'</div>',msg)
 def team_page(u,msg,extra=''):
@@ -266,6 +322,8 @@ def owner_home(u,msg):
         body+='<div class="c"><h3>How it adds up</h3>'+''.join('<div class="r"><span>%s, received</span><b>%s</b></div>'%(E(b['name']),money(x['in'])) for b,_,x in S)+'<div class="r"><span>Agent’s commission</span><b>− '+money(fe)+'</b></div>'+('<div class="r"><span>Repairs and costs</span><b>− '+money(sp)+'</b></div>' if sp else '')+'<div class="r"><b>Yours</b><b>'+kes(net)+'</b></div>'
         for b,_,x in S:body+='<div class="m">'+E(b['name'])+': tenants pay '+('straight into your account' if x['payto']=='owner' else 'your agent')+'.</div>'
         body+='<div class="tot%s"><span>%s</span><b>%s</b></div>'%('' if z<0 else ' g','You owe your agent' if z<0 else 'Your agent owes you' if z>0 else 'Settled',kes(abs(z)))+('<p class="m" style="margin:8px 0 0">Includes '+kes(abs(p['bf']))+' from before.</p>' if p['bf'] else '')+'</div>'
+        own=[b for b in B if confirmer(b)=='owner']
+        if own:body+=match_cards(u,'/')+'<div class="c"><h3>Paid to your phone?</h3><p class="m">Paste the M-Pesa messages and the rent records itself.</p><a class="btn" href="/paste">Paste M-Pesa messages</a></div>'
         body+=code_cards(u,B,'/')
     if can(u,'approve'):
         for b in B:
@@ -312,7 +370,9 @@ def care_houses(u,msg):
         H=houses(eng(b['id']));n+=len(H);body+='<h2>'+E(b['name'])+'</h2><div class="c rows">'+(''.join('<div><div class="r" style="padding:0"><b>%s</b><span>%s</span></div>%s%s</div>'%(E(h['label']),('Vacant' if not h['tid'] else ('<span class="ok b">Paid</span>' if h['due']<=.5 else '<span class="red b">Owes '+money(h['due'])+'</span>') if P else 'Occupied'),'<div class="m">'+E(h['name'])+(' · <a href="tel:'+E(re.sub(r'[^\d+]','',h['phone']))+'">'+E(h['phone'])+'</a>' if h['phone'] else '')+'</div>' if h['tid'] and can(u,'names') else '',
             '<details><summary>Record cash</summary><form method="post" action="/cash">'+hid('b',b['id'])+hid('tid',h['tid'])+'<label for="c_'+E(h['uid'])+'">Cash you were given</label><input id="c_'+E(h['uid'])+'" name="amount" inputmode="numeric" required><button class="btn k full" style="margin-top:12px">Save cash payment</button></form></details>' if h['tid'] and can(u,'cash') else '') for h in H) or 'No houses yet.')+'</div>'
     return page(u,'/houses','Houses','<div class="big">%d</div><div class="d">in %d building%s</div>'%(n,len(B),'' if len(B)==1 else 's'),body or '<div class="c" style="margin-top:14px">You have no building yet.</div>',msg)
-def codes_card(e,bid,tid):
+def codes_card(e,bid,tid,text=''):
     """Shown on the tenant's Pay page: for money paid by hand, so it reaches the records."""
-    L=rows('select * from codes where building=? and tenant=? order by created desc limit 4',bid,tid);S={'wait':('Being checked','warn'),'ok':('Confirmed','ok'),'no':('Not received. Check the code, or call.','bad')};ico=e['ico']
-    return e['card'](ico('check')+'I have already paid','<div class="sub">Type the code from the M-Pesa or bank message, so it is added to your account once it is checked.</div><form data-post="/t/code"><div class="two"><div style="min-width:0"><label class="f" for="cd_a">Amount (KES)</label><input type="text" id="cd_a" name="amount" inputmode="numeric" required></div><div style="min-width:0"><label class="f" for="cd_d">Date paid</label><input id="cd_d" name="date" type="date" value="%s" max="%s" required></div></div><label class="f" for="cd_c">Code</label><input type="text" id="cd_c" name="code" maxlength="20" autocapitalize="characters" autocomplete="off" required><button class="btn ghost full" style="margin-top:12px">Send the code</button></form>'%(today(),today())+''.join(e['line']('receipt',S[c['status']][1],kes(c['amount'])+' · '+c['code'],S[c['status']][0],'') for c in L))
+    L=rows('select * from codes where building=? and tenant=? order by created desc limit 4',bid,tid);S={'wait':('Being checked','warn'),'ok':('On your account','ok'),'no':('Not received. Check the code, or call.','bad')};ico=e['ico']
+    b=one('select * from buildings where id=?',bid);auto=P.listening(P.till_of(b))
+    return e['card'](ico('check')+'I have already paid','<div class="sub">'+('Your payment comes here by itself, usually within a few minutes. If it does not, paste the M-Pesa message.' if auto else 'Paste the M-Pesa message you got after paying, so it is added to your account.')+'</div><form data-post="/t/code"><label class="f" for="cd_m">M-Pesa message</label><textarea id="cd_m" name="msg" rows="3" style="min-height:88px" placeholder="TLA1B2C3D4 Confirmed. Ksh5,000.00 sent to…">'+E(text)+'</textarea><button class="btn full" style="margin-top:12px">Send</button></form>'
+        '<details style="margin-top:12px"><summary class="sub" style="cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700">Paid through a bank, or no message? Type the code ▾</summary><form data-post="/t/code"><div class="two"><div style="min-width:0"><label class="f" for="cd_a">Amount (KES)</label><input type="text" id="cd_a" name="amount" inputmode="numeric" required></div><div style="min-width:0"><label class="f" for="cd_d">Date paid</label><input id="cd_d" name="date" type="date" value="%s" max="%s" required></div></div><label class="f" for="cd_c">Code</label><input type="text" id="cd_c" name="code" maxlength="20" autocapitalize="characters" autocomplete="off" required><button class="btn ghost full" style="margin-top:12px">Send the code</button></form></details>'%(today(),today())+''.join(e['line']('receipt',S[c['status']][1],kes(c['amount'])+' · '+c['code'],S[c['status']][0],'') for c in L))

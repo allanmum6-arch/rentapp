@@ -25,18 +25,19 @@ def cur():return today().strftime('%Y-%m')
 # ---- the engine, once per building ----
 src=open(ROOT+'/engine.py',encoding='utf-8').read()
 for a,b in ((' (on our Wi-Fi)',''),('Are you on the house Wi-Fi?','Check your internet.'),(', even away from the house Wi-Fi',''),
+    ("'Account number: '+unit_label(t)","'Account number: '+ACC(BID)+unit_label(t)"),("re.sub(r'[^A-Za-z0-9 ]','',unit_label(DB['tenants'][tid]))[:12]","(ACC(BID)+re.sub(r'[^A-Za-z0-9 ]','',unit_label(DB['tenants'][tid])))[:12]"),
     ("Add the MPESA_ settings to the deployment to switch it on.","Switch it on in the building’s settings, on the Bomaly home page.")):
     assert a in src,a
     src=src.replace(a,b)
 CODE=compile(src,'engine.py','exec');del src
-ELOCK=threading.RLock();ENG={}
+ELOCK=threading.RLock();ENG={};PREFIX=[lambda bid:'']   # pay.py puts its own here
 def load_engine(bid,folder):
     os.environ['RENT_DATA']=folder
     ns={'__name__':'bomaly_engine','__file__':ROOT+'/engine.py'}
     try:exec(CODE,ns)
     except SystemExit as x:raise RuntimeError(str(x))   # one damaged building must not stop the others
     finally:os.environ.pop('RENT_DATA',None)
-    ns.update(BID=bid,now=now,portal_url=base_url,remember_portal=lambda h:None,CACHE={})
+    ns.update(BID=bid,now=now,portal_url=base_url,remember_portal=lambda h:None,CACHE={},ACC=lambda b:PREFIX[0](b))
     ns['mp_callback']=lambda:base_url()+'/pay/cb/%s/%s'%(bid,ns['mp_cb_token']()) if base_url().startswith('https://') else ns['MP_CB_FALLBACK']
     if 'BASE' in globals():ns.update(Path=BASE['Path'],TooLarge=BASE['TooLarge'])   # so an answer made by one can be sent by another
     return ns
@@ -72,6 +73,7 @@ create table if not exists asks(id text primary key,building text not null refer
 create table if not exists codes(id text primary key,building text not null references buildings(id),tenant text not null,code text not null,amount integer not null,date text not null,status text not null check(status in('wait','ok','no')),by text,created text);
 create table if not exists log(id integer primary key,at text,client text,user text,what text);
 create table if not exists settings(k text primary key,v text);""")
+if 'code' not in [r[1] for r in CON.execute('pragma table_info(buildings)')]:CON.execute("alter table buildings add column code text default ''")
 def rows(sql,*a):
     with DBL:return [dict(r) for r in CON.execute(sql,a)]
 def one(sql,*a):r=rows(sql,*a);return r[0] if r else None

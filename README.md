@@ -17,8 +17,13 @@ Everybody logs in on the same page with a phone number and a PIN or password. A 
 - **Price:** KES 100 a month for each of the first 20 houses, KES 50 for each one after. All of a client's buildings are counted together. Change it under *Price*. The bill is made at the start of the month for the houses there are then.
 - **Rent never passes through Bomaly.** For each building, the client chooses whose account tenants pay into: the agent's or the owner's. *Money* works out the commission and who owes whom.
 - **Commission** is a percentage of rent only, or of all money received. A payment settles the oldest charge first. Deposits are not income.
-- **M-Pesa prompts:** each building can have its own till or Paybill keys (Building, *Settings*). Payments then record themselves. Keys are kept with the records on the phone, never in this repository, and are not shown again.
-- **Bank, SACCO, Pochi or Paybill paid by hand:** the tenant types the code on their Pay page. Whoever receives the rent checks it and taps *Confirm*.
+- **Payments record themselves.** Four ways in, and each M-Pesa code is recorded once:
+  1. *Prompt:* the tenant taps Pay and enters the M-Pesa PIN.
+  2. *Paid from the M-Pesa menu:* Safaricom reports the payment to Bomaly (C2B). Bomaly finds the house from the account number (`A1`, `house a1`, `SUN A1`), the phone number, or somebody who paid for that house before. When several buildings share one Paybill, each house number gets three letters in front, shown on the tenant's Pay page and bill.
+  3. *Catch-up:* every 10 minutes Bomaly asks Safaricom for the last 48 hours, so payments made while the server was off are not lost.
+  4. *Pochi, personal number, bank or SACCO:* paste the messages under *Money*, or share them from the phone's SMS app to Bomaly (Add to Home screen first). Tenants can paste their own message on the Pay page.
+- **Never guessed:** a payment that does not clearly belong to one house waits under *Payments to match*. The answer is remembered for that payer. *Wrong house?* takes a payment off again.
+- **To switch it on for a Paybill or till:** set `BOMALY_URL` to the final https address, then Building, *Settings*, put in the keys, and *Switch it on*. Safaricom keeps the address, and changing it later needs approval on their portal. Keys are kept with the records, never in this repository, and are not shown again.
 - **A client who has not paid** can be made read-only. Their tenants go on using the app.
 
 ## Homedroid settings (S21)
@@ -51,4 +56,4 @@ Everybody logs in on the same page with a phone number and a PIN or password. A 
 
 ## Tests
 
-`python3 test_bomaly.py` (separation of clients, money, bills, logins, M-Pesa against a pretend Safaricom) and `python3 test_ui.py` (needs Playwright and Chrome).
+`python3 test_bomaly.py` (separation of clients, money, bills, logins), `python3 test_pay.py` (payments against a pretend Safaricom) and `python3 test_ui.py` (needs Playwright and Chrome).
