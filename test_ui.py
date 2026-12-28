@@ -40,6 +40,13 @@ for p in('/admin/pins','/admin/log','/admin/statement/tu1'):
     hr=g.evaluate("[...document.querySelectorAll('a[href],form')].map(a=>a.getAttribute('href')||a.getAttribute('action')).filter(h=>h&&h.startsWith('/'))");check('  its links too',all(h.startswith('/b/'+SUN) or h=='/' for h in hr),hr)
 g.goto(U+'/b/'+SUN+'/admin/pins');msg=g.evaluate("decodeURIComponent([...document.querySelectorAll('a')].find(a=>a.href.includes('wa.me')).href)");check('the PIN message carries the Bomaly address',U in msg and 'Wi-Fi' not in msg,msg)
 ob=[f for f in g.query_selector_all('form') if 'reset' in f.get_attribute('action')];ob[0].query_selector('button').click();g.wait_for_load_state();check('New PIN works from that page','/admin/pins' in g.url,g.url)
+for w,h in((360,740),(1023,760),(1024,700),(1366,768)):   # the Bomaly bar must not cover the building's name or menu
+    for nm in('Sunrise','Royal Residency Golden Estate Apartments Block Two'):
+        x=ctx(W.a,w,h);x.goto(U+'/b/'+SUN+'/admin');x.wait_for_selector('#nav');x.clock.run_for(2500);x.wait_for_timeout(300);x.evaluate("n=>{document.getElementById('bizName').textContent=n}",nm)
+        for y in(0,400):
+            x.evaluate('y=>scrollTo(0,y)',y);x.wait_for_timeout(80);r=x.evaluate("(()=>{const b=i=>document.querySelector(i).getBoundingClientRect(),n=b('#bizName'),k=b('#bmback'),c=b('#mode'),v=b('#nav a'),t=document.elementFromPoint(n.left+20,n.top+8);return [n.top>=Math.min(k.bottom,innerHeight)-1||k.bottom<=0,t&&t.id,innerWidth<1024||c.bottom<=v.top,n.top,k.bottom,c.bottom,v.top]})()")
+            check('building name clear at %d, scrolled %d, %d letters'%(w,y,len(nm)),r[0] and r[1]=='bizName' and r[2],r)
+        x.evaluate('scrollTo(0,0)');x.screenshot(path=OUT+'/records-name-%d-%d.png'%(w,len(nm)));x.context.close()
 g.goto(U+'/');g.click('a.pic >> nth=2');g.wait_for_selector('#nav');g.clock.run_for(2500);g.wait_for_timeout(500);g.click('#bmback');g.wait_for_selector('.tabs');check('and back to Bomaly',g.url==U+'/',g.url)
 # caretaker reads a meter in the browser with a photo
 g=ctx(W.m);g.goto(U+'/');open('/tmp/m.png','wb').write(open(T.SRC+'/icon-192.png','rb').read());g.fill('#w','14');g.fill('#e','130');g.set_input_files('input[type=file] >> nth=0','/tmp/m.png');g.wait_for_function("document.getElementById('wp').value.length>100");g.click('text=Save, next house');g.wait_for_selector('.msg');check('caretaker saves a reading with a photo','Saved' in g.inner_text('.msg') and S.db(KIL)['readings']['u1_2026-12']['wPhoto'],g.inner_text('body')[:300])
