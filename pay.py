@@ -162,7 +162,7 @@ def people(B):
         with e['LOCK']:
             for tid,t in e['DB']['tenants'].items():
                 if t.get('moveOut') or not t.get('moveIn'):continue
-                out.append({'b':b,'tid':tid,'name':t.get('name') or '','label':str(e['unit_label'](t)),'tels':[t.get('phone'),t.get('whatsapp'),t.get('altPhone')],'payers':t.get('payers') or []})
+                out.append({'b':b,'tid':tid,'name':t.get('name') or '','label':str(e['unit_label'](t)),'tels':[t.get('phone'),t.get('whatsapp'),t.get('altPhone')],'payers':t.get('payers') or [],'kin':t.get('kinPhone'),'kinname':t.get('kinName') or ''})
     return out
 def by_account(ref,B,P):
     """The house somebody meant by what they typed. More than one answer means none."""
@@ -182,24 +182,31 @@ def by_account(ref,B,P):
     return []
 def who_paid(r,B):
     """(person, how) when it is certain, else (None, best guess or None)."""
-    P=people(B);A=by_account(r['ref'],B,P) if r['ref'] else [];W=set(words(r['name']));fit=[(max(phone_fit(r['phone'],t) for t in p['tels']),p) for p in P]
-    sure=lambda L:L[0] if len(L)==1 else None
+    P=people(B);A=by_account(r['ref'],B,P) if r['ref'] else [];W=set(words(r['name']));sure=lambda L:L[0] if len(L)==1 else None
+    fit=[(max(phone_fit(r['phone'],t) for t in p['tels']),p) for p in P];kin=[(phone_fit(r['phone'],p['kin']),p) for p in P]   # their own numbers, then a parent's or next of kin's
     if sure(A):return A[0],'account number '+r['ref'].strip()
     if len(A)>1:   # the same house number in two buildings: the payer may settle it
-        n=[p for p in A if any(phone_fit(r['phone'],t)>=6 for t in p['tels']) or W&set(words(p['name']))]
+        n=[p for p in A if any(phone_fit(r['phone'],t)>=6 for t in p['tels']+[p['kin']]) or W&set(words(p['name']+' '+p['kinname']))]
         if sure(n):return n[0],'account number and name'
+    k=payer_key(r);m=one('select * from payers where client=? and k=?',r['client'],k) if k else None
+    if m and m['tenant']=='*':return None,None   # pays for more than one house, so the account number must say which
     top=[p for n,p in fit if n>=6]
     if sure(top):return top[0],'phone number'
-    k=payer_key(r);m=one('select * from payers where client=? and k=?',r['client'],k) if k else None
     if m:
         L=[p for p in P if p['tid']==m['tenant'] and p['b']['id']==m['building']]
         if L:return L[0],'paid for this house before'
+    if not top:
+        L=[p for n,p in kin if n>=6]
+        if sure(L):return L[0],'next of kin’s phone number'
+        if L:return None,None
     n=' '.join(words(r['name']))
     if len(W)>1:
         L=[p for p in P if n in [' '.join(words(x)) for x in p['payers']]]
         if sure(L):return L[0],'paid for this house before'
     L=[p for n_,p in fit if n_>=3 and W&set(words(p['name']))]
     if sure(L):return L[0],'name and phone number'
+    L=L or [p for n_,p in kin if n_>=3 and W&set(words(p['kinname']))]
+    if sure(L):return L[0],'next of kin’s name and phone number'
     g=sure(A) or sure([p for p in P if len(W&set(words(p['name'])))>=2])
     if g:return None,g
     g=sure([p for p in P if W&set(words(p['name']))]) or sure([p for n_,p in fit if n_>=4]);return None,{**g,'weak':1} if g else None   # one shared name is only mentioned, never chosen beforehand
@@ -250,6 +257,10 @@ def settle(client,i):
         p,how=who_paid(r,B)
         if p:return record(r,p['b'],p['tid'],how)
         run("update incoming set status='open',hint=? where client=? and id=?",('?' if how.get('weak') else '')+how['b']['id']+':'+how['tid'] if how else '',client,i)
+def pays_for(client,k):
+    """The houses this payer has paid for, among tenants who still live there."""
+    L={(x['building'],x['tenant']) for x in rows("select * from incoming where client=? and status='done' and building is not null",client) if payer_key(x)==k}
+    return {(b,t) for b,t in L if not (eng(b)['DB']['tenants'].get(t) or {'moveOut':1}).get('moveOut')}
 def choose(r,b,tid,by):
     """A person says whose it is. The same payer is recognised next time."""
     with INL:
@@ -258,7 +269,8 @@ def choose(r,b,tid,by):
         x=recorded(r['client'],r['id'])
         if x and x[3]=='payments':finish(r,x[0],x[1],x[2],'already recorded');return ''
         record(r,b,tid,'matched by '+by,by);k=payer_key(r)
-        if k:run('insert into payers values(?,?,?,?) on conflict(client,k) do update set building=excluded.building,tenant=excluded.tenant',r['client'],k,b['id'],tid)
+        if k:   # somebody who has paid for another house too (a parent with two children) is asked about each time, unless the account number says
+            own=pays_for(r['client'],k)|{(b['id'],tid)};x=(b['id'],tid) if len(own)==1 else ('','*');run('insert into payers values(?,?,?,?) on conflict(client,k) do update set building=excluded.building,tenant=excluded.tenant',r['client'],k,*x)
     return ''
 def undo(r,by):
     """Wrong house: take it off that account (the receipt stays in the history as cancelled) and let a person choose."""
@@ -269,7 +281,7 @@ def undo(r,by):
         with e['LOCK']:
             if r['pid'] in e['DB']['payments']:e['db_write']('payments',r['pid'],None,'Wrong house, changed by '+by);e['commit']()
         k=payer_key(r)
-        if k:run('delete from payers where client=? and k=?',r['client'],k)
+        if k and not one("select 1 from payers where client=? and k=? and tenant='*'",r['client'],k):run('delete from payers where client=? and k=?',r['client'],k)
         run("update incoming set status='held',building=null,tenant=null,pid=null,how='',hint='' where client=? and id=?",r['client'],r['id']);return True
 def code_came(b,tid,code):
     """A tenant sent a code. If Safaricom has already reported it and nobody has claimed it, it is theirs."""

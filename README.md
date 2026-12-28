@@ -19,7 +19,7 @@ Everybody logs in on the same page with a phone number and a PIN or password. A 
 - **Commission** is a percentage of rent only, or of all money received. A payment settles the oldest charge first. Deposits are not income.
 - **Payments record themselves.** Four ways in, and each M-Pesa code is recorded once:
   1. *Prompt:* the tenant taps Pay and enters the M-Pesa PIN.
-  2. *Paid from the M-Pesa menu:* Safaricom reports the payment to Bomaly (C2B). Bomaly finds the house from the account number (`A1`, `house a1`, `SUN A1`), the phone number, or somebody who paid for that house before. When several buildings share one Paybill, each house number gets three letters in front, shown on the tenant's Pay page and bill.
+  2. *Paid from the M-Pesa menu:* Safaricom reports the payment to Bomaly (C2B). Bomaly finds the house from the account number (`A1`, `house a1`, `SUN A1`), the tenant's or their next of kin's phone number, or somebody who paid for that house before. Somebody who pays for two houses is asked about each time, unless the account number says which. When several buildings share one Paybill, each house number gets three letters in front, shown on the tenant's Pay page and bill.
   3. *Catch-up:* every 10 minutes Bomaly asks Safaricom for the last 48 hours, so payments made while the server was off are not lost.
   4. *Pochi, personal number, bank or SACCO:* paste the messages under *Money*, or share them from the phone's SMS app to Bomaly (Add to Home screen first). Tenants can paste their own message on the Pay page.
 - **Never guessed:** a payment that does not clearly belong to one house waits under *Payments to match*. The answer is remembered for that payer. *Wrong house?* takes a payment off again.
