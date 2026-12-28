@@ -405,6 +405,7 @@ class B(BASE['H']):
         if not re.fullmatch(r'[A-Z0-9\-/]{6,20}',c):return s.js({'error':'Type the code as it is in the message'},400)
         with e['LOCK']:known=any(str(x.get('ref') or '').upper()==c for x in e['DB']['payments'].values())
         if known:return s.js({'error':'That payment is already recorded'},409)
+        if P.code_for_prompt(b,tid,c,a,d):return s.js({'msg':'Thank you. The code is on the receipt now.','reload':True})
         with tx():
             if one("select 1 from codes where building=? and code=? and status!='no'",b['id'],c):r=({'error':'That code was already sent'},409)
             elif one("select count(*) n from codes where building=? and tenant=? and created>?",b['id'],tid,(now()-datetime.timedelta(days=1)).isoformat())['n']>=5:r=({'error':'You have sent 5 codes today. Please call the office.'},429)

@@ -227,9 +227,22 @@ def recorded(client,code):
 def finish(r,b,tid,pid,how,status='done'):
     run('update incoming set status=?,building=?,tenant=?,pid=?,how=?,hint=? where client=? and id=?',status,b['id'] if b else None,tid,pid,how,'',r['client'],r['id'])
     if status=='done' and b:run("update codes set status='ok',by=coalesce(by,'Bomaly') where building=? and tenant=? and code=? and status='wait'",b['id'],tid,r['id'])
+def code_for_prompt(b,tid,code,amount,day):
+    """A prompt was paid, but Safaricom's code never reached us (no https address yet, or the internet was off). Somebody who has the
+    message gives the code: it goes on that receipt. The money itself was confirmed by Safaricom, so nothing is added."""
+    e=eng(b['id']);d0=datetime.date.fromisoformat(day)
+    with e['LOCK']:
+        L=[(abs((e['pdate'](p.get('date'))-d0).days),-num(p.get('created')),pid) for pid,p in e['DB']['payments'].items() if p.get('via')=='stk' and p.get('tenantId')==tid and not p.get('ref') and abs(num(p.get('amount'))-amount)<.01 and e['pdate'](p.get('date')) and abs((e['pdate'](p.get('date'))-d0).days)<=1]
+        if not L:return False
+        pid=min(L)[2];e['DB']['payments'][pid]['ref']=code
+        for s in e['STK'].values():
+            if s.get('pid')==pid:s['code']=code
+        e['mp_save']();e['log']('M-Pesa code added to the receipt',kes(amount)+' · '+code,tid);e['commit']();return True
 def record(r,b,tid,how,by=''):
     """Put it on the tenant's account. A payment typed in by hand without its code gets the code instead of being added twice."""
     e=eng(b['id']);day=r['at'][:10];a=int(r['amount']) if r['amount']==int(r['amount']) else round(r['amount'],2);d0=datetime.date.fromisoformat(day)
+    if r['at'][11:19]=='12:00:00' and code_for_prompt(b,tid,r['id'],a,day):   # a message without a time: the prompt of that day
+        pid=next(k for k,p in e['DB']['payments'].items() if p.get('ref')==r['id']);finish(r,b,tid,pid,'M-Pesa prompt');return pid
     with e['LOCK']:
         for pid,p in e['DB']['payments'].items():
             d=e['pdate'](p.get('date'))
