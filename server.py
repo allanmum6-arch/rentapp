@@ -1845,7 +1845,7 @@ class H(BaseHTTPRequestHandler):
             if p=='/manifest.webmanifest':return s.send(manifest(),type='application/manifest+json')
             if p in('/icon-192.png','/icon-512.png','/apple-touch-icon.png') and os.path.exists(ROOT+p):
                 return s.send(open(ROOT+p,'rb').read(),type='image/png',hdr={'Cache-Control':'public, max-age=86400'})
-            if p=='/':return s.send(t_home(u) if tenant else tenant_login('',safe_next((parse_qs(s.path.split('?',1)[1]).get('next') or [''])[0] if '?' in s.path else '')))
+            if p in('/','/login'):return s.send(t_home(u) if tenant else tenant_login('',safe_next((parse_qs(s.path.split('?',1)[1]).get('next') or [''])[0] if '?' in s.path else '')))
             m=re.fullmatch(r'/r/(\w+)',p)
             if m:
                 if not tenant:return s.go('/?next='+quote(p,safe=''))
