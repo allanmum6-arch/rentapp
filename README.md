@@ -9,7 +9,7 @@ Landlord app at `/admin`; tenants log in at `/` with their phone number and PIN.
 - **Requests** — report a repair (with photo), give notice to move out, ask for more time to pay, ask a question; acknowledge or question a repair charge.
 - **Me** — tenancy and deposit, inspection reports, documents, WhatsApp number, change PIN.
 
-**Landlord app (one tab per task):** Home (collected, owed, alerts, next tasks), Month (readings → bills → money in → reminders and late fees), Requests (repairs and who pays, notices to move out, more time, questions, damage you found), People (tenants, houses, announcements, PINs), More (expenses and tax, backup, settings).
+**Landlord app (one tab per task):** Home (collected, owed, alerts, next tasks), Month (readings → bills → money in → reminders and late fees), Requests (repairs and who pays, notices to move out, more time, questions, damage you found), People (two lists: *Tenants*, with what each owes, and *Houses*, with rent, meter readings, repairs, costs and who lived there; also announcements and PINs), More (expenses and tax, backup, settings).
 
 - **Repairs the tenant caused:** choose who pays (you, tenant or split). The tenant's share is charged only after they acknowledge it in their app, or they can question it. It goes on their bill or is taken from the deposit at move-out. The repair cost is recorded as your expense.
 - **Notice to move out:** the tenant picks a date at least one notice period away (from the tenancy agreement). You accept it or suggest another date, book the inspection, then *Move out* fills the deposit deductions. Once a date is agreed, the tenant can only ask to stay; you decide.
