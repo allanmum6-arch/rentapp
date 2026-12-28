@@ -18,8 +18,8 @@ def page(u,tab,title,hero,body,msg=''):
     m='<div class="msg%s" role="status">%s</div>'%(' e' if msg[1] else '',E(msg[0])) if msg else ''
     return head(title)+'<body><header class="hero"><div class="top"><h1>'+E(title)+'</h1><span class="d">'+E(biz)+'</span></div>'+hero+'</header><main>'+m+ro+body+'</main><nav class="tabs" aria-label="Main">'+nav+'</nav></body></html>'
 def gate(title,inner,msg=''):return head(title)+'<body><div class="gate"><div class="sc2"><div class="nm">Bomaly</div>'+NIGHT+'</div>'+inner.replace('%%ERR%%','<div class="msg e" role="alert">'+E(msg)+'</div>' if msg else '')+'</div></body></html>'
-def login_page(msg='',nxt_=''):
-    return gate('Log in','<form method="post" action="/login"><h1>Log in</h1>%%ERR%%<label for="ph">Your phone number</label><input id="ph" name="phone" type="tel" autocomplete="username" placeholder="07XX XXX XXX" required>'
+def login_page(msg='',nxt_='',here=''):
+    return gate('Log in','<form method="post" action="/login"><h1>Log in</h1>%%ERR%%'+('<p class="m" style="margin:8px 0 0">'+E(here)+' is logged in on this phone. <a class="b" href="/">Open that page</a>, or log in as someone else here.</p>' if here else '')+'<label for="ph">Your phone number</label><input id="ph" name="phone" type="tel" autocomplete="username" placeholder="07XX XXX XXX" required>'
         '<label for="pw">PIN or password</label><input id="pw" name="secret" type="password" autocomplete="current-password" required>'+('<input type="hidden" name="next" value="'+E(nxt_)+'">' if nxt_ else '')
         +'<button class="btn y full" style="margin-top:18px">Log in</button><p class="m" style="margin:14px 0 0;text-align:center">Tenants, caretakers, owners and agents all log in here.</p></form>',msg)
 def choose_page(L):

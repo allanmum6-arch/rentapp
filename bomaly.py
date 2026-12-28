@@ -42,6 +42,11 @@ DAY=86400;FAIL={};FL=threading.RLock();FLASH={};MISSED=collections.deque(maxlen=
 STATIC={'/onest.woff2':'font/woff2','/bricolage.woff2':'font/woff2','/jspdf-2.5.2.min.js':'text/javascript; charset=utf-8','/icon-192.png':'image/png','/icon-512.png':'image/png','/apple-touch-icon.png':'image/png','/style.css':'text/css; charset=utf-8'}
 key=lambda x:hashlib.sha256(x.encode()).hexdigest()
 pin_print=lambda e,tid:key(json.dumps(e['PINS'].get(tid),sort_keys=True))[:16]
+TENANT=r'/(pay|bills|receipts|repairs|requests|me|statement|cameras|calendar\.ics|welcome|(bill|receipt|t/file|req|inspection|r)/[^?]*)(\?.*)?'
+STAFF={'admin':r'/(client/.*|payments|price|log|more)','holder':r'/(money|paste|repairs|ask/new|team.*|building/.*|b/.*|log|more|statement)(\?.*)?','owner':r'/(paste|statement|more|b/.*)(\?.*)?','caretaker':r'/(houses|repairs|report|more)(\?.*)?'}
+def after_login(nx,kind,role=''):
+    """Where to go after logging in: the page that was asked for when this login has such a page, else their own home."""
+    return nx if re.fullmatch(TENANT if kind=='t' else STAFF.get(role,'(?!)'),nx or '') else '/'
 def safe_next(x):return x if re.fullmatch(r'/(?![/\\])[\w\-./?=&%#]*',x or '') else '/'
 def amount(x,top=100_000_000):
     v=plain(x);return int(v) if v is not None and v==int(v) and 0<v<=top else None
@@ -68,7 +73,7 @@ class B(BASE['H']):
     def do_POST(s):s.answer(s.write_)
     def do_PUT(s):s.answer(s.write_)
     def do_DELETE(s):s.answer(s.write_)
-    def none(s):s.send(V.gate('Not found','<div class="box"><h1>That page is not here</h1><p>It may have moved, or your login does not open it.</p><a class="btn y full" href="/">Open Bomaly</a></div>'),404)
+    def none(s):s.send(V.gate('Not found','<div class="box"><h1>That page is not here</h1><p>It may have moved, or your login does not open it.</p><a class="btn y full" href="/">Open my page</a><a class="btn full" style="margin-top:10px" href="/login">Log in as someone else</a></div>'),404)
     def local(s):return s.client_address[0] in('127.0.0.1','::1')
     def https(s):return s.local() and s.headers.get('X-Forwarded-Proto')=='https'
     def ip(s):return (s.headers.get('CF-Connecting-IP') if s.local() else '') or s.client_address[0]   # only the tunnel on this machine may say who is calling
@@ -155,9 +160,14 @@ class B(BASE['H']):
         if p=='/manifest.webmanifest':
             n=eng(S['b']['id'])['ST']().get('name') if S and S['kind']=='t' else 'Bomaly'
             return s.send(json.dumps({'name':n or 'Bomaly','short_name':(n or 'Bomaly')[:15],'start_url':'/','scope':'/','display':'standalone','background_color':'#0d3526','theme_color':'#0d3526','icons':[{'src':'/icon-192.png','sizes':'192x192','type':'image/png'},{'src':'/icon-512.png','sizes':'512x512','type':'image/png','purpose':'any maskable'}],'share_target':{'action':'/share','method':'POST','enctype':'application/x-www-form-urlencoded','params':{'title':'title','text':'text'}}}),type='application/manifest+json')
+        if p=='/login':   # the form itself, also when somebody else is still logged in on this phone
+            here=''
+            if S and S['kind']=='u':here=S['u']['name']+', '+V.WHO[S['u']['role']].lower()
+            elif S and S['kind']=='t':here=eng(S['b']['id'])['DB']['tenants'][S['who']].get('name') or 'a tenant'
+            return s.send(V.login_page('','',here))
         if not S:
             if p=='/':return s.send(V.login_page('',safe_next(q['next']) if q.get('next') else ''))
-            return s.go('/?next='+quote(s.path,safe='')) if s.command=='GET' and not '/api/' in p else s.send('Login required',401)
+            return s.go('/?next='+quote(s.path,safe='') if p not in('/logout','/password','/choose') else '/') if s.command=='GET' and not '/api/' in p else s.send('Login required',401)
         if S['kind']=='c':return s.send(V.choose_page([(i,x[4]) for i,x in enumerate(json.loads(S['extra']))]))
         if S['kind']=='t':
             if p=='/logout':run('delete from sessions where k=?',S['k']);return s.send('',303,hdr={'Location':'/','Set-Cookie':s.setck('bm','',0)})
@@ -309,7 +319,7 @@ class B(BASE['H']):
         run('insert into devices values(?,?,?) on conflict(k) do update set acct=excluded.acct,ts=excluded.ts',key(tok),acct,time.time());run('delete from devices where acct=? and k not in(select k from devices where acct=? order by ts desc limit 10)',acct,acct)
         also=[s.setck('bmd',tok,400*DAY)]
         if len(found)>1:return s.start('c','','/',extra=json.dumps(found),also=also)
-        k,who,b,fp,_=found[0];s.start(k,who,nx or '/',b,fp,also=also)
+        k,who,b,fp,_=found[0];s.start(k,who,after_login(nx,k,(one('select role from users where id=?',who) or {}).get('role') if k=='u' else ''),b,fp,also=also)
     def failed(s,acct,why,kind):
         """Told to the tenant's own landlord (Tenant PINs), and to the admin with most of the number hidden."""
         if len(acct)!=9:return

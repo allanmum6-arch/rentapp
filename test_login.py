@@ -12,6 +12,13 @@ W.a.raw('/b/%s/admin/reset'%SUN,'id=tu2',h=F);page();q=pin('tu2');g=c.login(PH,q
 c=T.C(S);[c.login('0711000030','x%d'%i) for i in range(6)];u=S.sql("select id from users where name='Musa Kip'")[0]['id'];n=T.secret(W.a.post('/team/%s/secret'%u)[1]);check('the same for a caretaker, and a pasted PIN','Choose your own PIN' in c.login('0711000030',n+' ')[1])
 T.C(S).login('0799888777','123456');b=W.admin.get('/log')[1];check('admin sees failed logins with the number mostly hidden','0799•••777' in b and 'number not saved, or no PIN yet' in b and '0701•••002' in b and '0701000002' not in b,b[-900:])
 P=lambda **h:T.C(S).raw('/login','phone=%s&secret=%s'%(PH,q),h={**F,**h})[0];check('works when a proxy changes the address behind it',P(Host='localhost:8920',Origin='https://bomaly.medsuite.co.ke',**{'Sec-Fetch-Site':'same-origin'})==303);check('another website still cannot log anybody in',{P(Host='bomaly.medsuite.co.ke',Origin='https://evil.example',**{'Sec-Fetch-Site':'cross-site'}),P(Host='bomaly.medsuite.co.ke',Origin='https://evil.example'),P(Host='a.medsuite.co.ke',Origin='https://b.medsuite.co.ke',**{'Sec-Fetch-Site':'same-site'}),P(Host='a.b',Origin='null')}=={403})
+nx=lambda b:(re.search(r'name="next" value="([^"]*)"',b) or ['',''])[1]
+def via(path,ph,sec):
+    c=T.C(S);b=c.get(path)[1];return c.post('/login',phone=ph,secret=sec,**({'next':nx(b)} if nx(b) else {}))
+check('opened with /login at the end: the tenant gets in',(lambda r:r[0]==200 and 'House A2' in r[1])(via('/login',PH,q)),via('/login',PH,q)[1][-300:])
+for a in('/login?next=%2Flogin','/?next=%2Flogin','/?next=/logout','/logout','/password','/money','/b/%s/admin'%SUN,'/team/new','/client/new','/houses','/nothing'):g=via(a,PH,q);check('a tenant who starts from %s lands on their own page'%a.replace(SUN,'x'),g[0]==200 and 'House A2' in g[1],(g[0],g[1][-200:]))
+g=via('/pay',PH,q);check('and from a page of their own, on that page',g[0]==200 and 'id="receipts"' in g[1]);g=via('/login','0722000001','prime-pass-1');check('the same for the agent','Good ' in g[1] and g[0]==200);g=via('/money','0722000001','prime-pass-1');check('who still lands on Money when he asked for it','Payments' in g[1] or 'commission' in g[1])
+g=W.a.get('/login');check('a landlord is still logged in on this phone: the form opens and says so',g[0]==200 and 'John Mwangi, account holder is logged in' in g[1] and 'name="secret"' in g[1]);c=T.C(S);c.login('0722000001','prime-pass-1');g=c.login(PH,q);check('and the tenant can log in over it',g[0]==200 and 'House A2' in g[1] and c.get('/money')[0]==404)
 bad=re.findall(r'Error on.*',S.text());check('no page failed',not bad,bad);S.stop()
 print('--- the single rent app');import importlib.util,sys;sys.path.insert(0,'/home/claude/rentapp')
 try:
@@ -22,6 +29,7 @@ if N:
     R=N.Srv(9613,N.base(),dict(N.PINS));A=R.admin()[0]
     def req(m,p,b=None,h={}):
         k=http.client.HTTPConnection('127.0.0.1',9613);k.request(m,p,b,{**F,**h});x=k.getresponse();return x.status,x.read().decode('utf-8','replace')
+    check('the form opens with /login at the end here too',req('GET','/login')[0]==200 and 'Tenant login' in req('GET','/login')[1])
     L=lambda s:req('POST','/login',U.urlencode({'phone':'0711000001','pin':s}))[0]
     check('pasted PIN with a space',L('111111 ')==303 and L('111 111')==303 and L('111112')==200 and L('१११')==200);[L('99999%d'%i) for i in range(6)];x=req('GET','/admin/pins',h={'Cookie':A})[1];check('locked, and shown to the landlord',L('111111')==429 and 'Too many wrong tries' in x,x[-900:])
     req('POST','/admin/reset','id=ann',{'Cookie':A});x=req('GET','/admin/pins',h={'Cookie':A})[1];n=re.search(r'0711000001<td><b>(\d{6})</b>',x)[1];check('a new PIN gets in at once',L(n)==303);R.stop()
