@@ -372,9 +372,9 @@ def pins_page():
         own=isinstance(PINS[tid],dict);sent=own and PINS[tid].get('i')
         msg=quote(f"Hello {t['name'].split()[0]},\nSee your rent account here (on our Wi-Fi):\n{portal_url()}\n\nLog in with this phone number and "+("the PIN I sent you before." if sent else "the PIN you chose." if own else f"PIN {PINS[tid]}")+f"\n\n{ST().get('name') or ''}")
         ask=E("Make a new PIN for "+(t.get('name') or 'this tenant').replace("'","’")+"? The old one stops working.")
-        out+=f"<tr><td>{E(t['name'])}<br>{E(t.get('phone'))}<td>"+("<i>In use, hidden</i>" if sent else "<i>Chosen by tenant</i>" if own else f"<b>{PINS[tid]}</b>")+f"<td><a class='btn sm p' target=_blank rel=noopener href='https://wa.me/254{p9(t.get('phone'))}?text={msg}'>Send</a><td><form method=post action=/admin/reset onsubmit=\"return confirm('{ask}')\"><input type=hidden name=id value='{E(tid)}'><button class='btn sm'>New</button></form>"
+        out+=f"<tr><td>{E(t['name'])}<br>{E(t.get('phone'))}<td>"+("<i>In use, hidden</i>" if sent else "<i>Chosen by tenant</i>" if own else f"<b>{PINS[tid]}</b>")+(f"<br><small class=muted>{E(login_state(tid))}</small>" if login_state(tid) else "" if own else "<br><small class=muted>Not used yet</small>")+f"<td><a class='btn sm p' target=_blank rel=noopener href='https://wa.me/254{p9(t.get('phone'))}?text={msg}'>Send</a><td><form method=post action=/admin/reset onsubmit=\"return confirm('{ask}')\"><input type=hidden name=id value='{E(tid)}'><button class='btn sm'>New</button></form>"
     save('pins.json',PINS)
-    return apage('Tenant PINs','<p class="small muted" style="margin:0 2px 12px">A PIN is hidden once the tenant has logged in with it. If they forget it, tap New: that also logs out their phones.</p>'+(f'<table class="pin">{out}</table>' if out else '<div class="card">No tenants yet.</div>')+'<h3>M-Pesa</h3>'+mp_admin(),'people')
+    return apage('Tenant PINs','<p class="small muted" style="margin:0 2px 12px">A PIN is hidden once the tenant has logged in with it. If they forget it, tap New: that also logs out their phones and ends the wait after too many wrong tries. A tenant you have just added gets a PIN here: tap Send.</p>'+(f'<table class="pin">{out}</table>' if out else '<div class="card">No tenants yet.</div>')+'<h3>M-Pesa</h3>'+mp_admin(),'people')
 LAN_RE=r'http://(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)[\d.]+(:\d+)?'
 PORTAL=[(lambda f:open(f).read().strip() if os.path.exists(f) else '')(DATA+'/portal.txt')]
 if not re.fullmatch(LAN_RE,PORTAL[0]):PORTAL[0]=''
@@ -865,10 +865,35 @@ def leak(uid,m,tid=None):
         if len(prev)==3:break
     avg=sum(prev)/len(prev) if prev else 0
     return (u,avg) if avg>0 and u>=2*avg and u-avg>=3 else None
+def unlock(phone):
+    """A new PIN also ends the 15-minute wait after wrong tries."""
+    a=p9(phone)
+    if a:
+        for k in [k for k in list(FAIL) if k=='a:'+a or k.startswith('i:') and k.endswith(':'+a) or k.startswith('d:') and DEV.get(k[2:],{}).get('a')==a]:FAIL.pop(k,None)
+def tidy_pin(x):
+    """A PIN copied from a message often brings spaces or a full stop along."""
+    x=str(x or '')[:200];d=re.sub(r'[\s.*\u200b-\u200f\u2060\ufeff-]','',x);return d if re.fullmatch(r'[0-9]{4,8}',d) else x.strip()
+try:LOGINS=json.load(open(DATA+'/logins.json'))
+except(OSError,ValueError):LOGINS={}
+def note_login(tid,k):
+    """When a tenant last got in, or why not, for the Tenant PINs page. Call with LOCK held."""
+    x=LOGINS.get(tid)
+    if not isinstance(x,dict):x={}
+    at=now().isoformat(timespec='minutes')
+    if x.get(k)==at and k!='ok':return
+    x[k]=at
+    if k=='ok':x.pop('bad',None);x.pop('lock',None)
+    LOGINS[tid]=x;save('logins.json',LOGINS)
+def login_state(tid):
+    x=LOGINS.get(tid) or {};f=lambda v:datetime.datetime.fromisoformat(v).strftime('%d %b %H:%M')
+    if x.get('lock') and x['lock']>=x.get('bad',''):return 'Too many wrong tries, '+f(x['lock'])
+    if x.get('bad'):return 'Wrong PIN tried, '+f(x['bad'])
+    return 'Last in '+f(x['ok']) if x.get('ok') else ''
 def can_login(t):
     mo=pdate(t.get('moveOut'));return mo is None or mo>=today()-datetime.timedelta(days=90)
 def pin_ok(tid,pin):return pin_match(PINS.get(tid),pin)
 def pin_match(p,pin):
+    if not str(pin or '').isascii():return False
     if isinstance(p,dict):return bool(pin) and hmac.compare_digest(hp(pin,p['s']),p['h'])
     return isinstance(p,str) and bool(pin) and hmac.compare_digest(p,pin)
 KINDS={'repair':('wrench','Repair'),'notice':('door','Notice to move out'),'moretime':('calendar','More time to pay'),'question':('help','Question')}
@@ -2063,7 +2088,7 @@ class H(BaseHTTPRequestHandler):
         if s.outside(p):return
         if p in('/login','/admin/login'):
             f={k:v[0] for k,v in parse_qs(raw.decode()).items()};admin=p=='/admin/login'
-            acct='admin' if admin else p9(f.get('phone'));t0=time.time();ck='dv_a' if admin else 'dv_t'
+            acct='admin' if admin else p9(f.get('phone'));pin=tidy_pin(f.get('pin'));t0=time.time();ck='dv_a' if admin else 'dv_t'
             m=re.search(ck+r'=([\w-]{20,})',s.headers.get('Cookie',''));dev=hashlib.sha256(m[1].encode()).hexdigest() if m else ''
             page=lambda msg,code:s.send(admin_login(msg) if admin else tenant_login(msg,safe_next(f.get('next',''))),code)
             with LOCK:
@@ -2071,16 +2096,23 @@ class H(BaseHTTPRequestHandler):
                 # a phone that has logged in here before has its own count, so nobody else can lock it out
                 keys=[('d:'+dev,5)] if known else [('i:'+ip+':'+acct,5),('i:'+ip,30),('a:'+acct,20)]
                 for k in [k for k,v in FAIL.items() if not v or v[-1]<t0-900]:FAIL.pop(k,None)
-                if any(len([x for x in FAIL.get(k,[]) if x>t0-900])>=n for k,n in keys):return page('Too many tries. Wait 15 minutes and try again.'+('' if known else ' Or use a phone you have logged in with before.'),429)
+                if any(len([x for x in FAIL.get(k,[]) if x>t0-900])>=n for k,n in keys):
+                    for tid,t in [] if admin else DB['tenants'].items():
+                        if can_login(t) and p9(t.get('phone'))==acct:note_login(tid,'lock')
+                    return page('Too many tries. Wait 15 minutes and try again.'+('' if known else ' Or use a phone you have logged in with before.'),429)
                 for k,_ in keys:FAIL.setdefault(k,[]).append(t0)   # counted now, taken back below if it is right
                 C=[] if admin else [(tid,PINS[tid]) for tid,t in DB['tenants'].items() if can_login(t) and p9(t.get('phone'))==acct and tid in PINS]
             if admin:who='*' if hmac.compare_digest(hp(f.get('password',''),ADMIN['salt']),ADMIN['hash']) else None
-            else:who=next((tid for tid,h in C if pin_match(h,f.get('pin',''))),None)
+            else:who=next((tid for tid,h in C if pin_match(h,pin)),None)
             nh=None
+            if C:
+                with LOCK:
+                    for tid,_ in C:
+                        if tid==who or not who:note_login(tid,'ok' if who else 'bad')
             if who and not admin:
                 h0=next(h for tid,h in C if tid==who);salt=secrets.token_hex(16)
                 if isinstance(h0,str):nh={'s':salt,'h':hp(h0,salt),'i':1}   # the landlord issued it: once used, nobody can read it again
-                elif weak_pin(f.get('pin',''),DB['tenants'].get(who,{}).get('phone')) and not h0.get('w'):nh={**h0,'w':1}
+                elif weak_pin(pin,DB['tenants'].get(who,{}).get('phone')) and not h0.get('w'):nh={**h0,'w':1}
             if not who:return page('Wrong password' if admin else 'Wrong phone number or PIN',200)
             with LOCK:
                 for k,_ in keys:
@@ -2104,7 +2136,7 @@ class H(BaseHTTPRequestHandler):
         with LOCK:
             if p=='/admin/reset':
                 i=(parse_qs(raw.decode()).get('id') or [''])[0]
-                if i in DB['tenants']:PINS.pop(i,None);FAIL.pop('pin:'+i,None);end_sessions(i);log('New PIN made',DB['tenants'][i].get('name') or '',i)
+                if i in DB['tenants']:PINS.pop(i,None);FAIL.pop('pin:'+i,None);unlock(DB['tenants'][i].get('phone'));LOGINS.pop(i,None);save('logins.json',LOGINS);end_sessions(i);log('New PIN made',DB['tenants'][i].get('name') or '',i)
                 return s.go('/admin/pins')
             if s.headers.get('X-App')!='1':return s.js({},403)
             if p=='/api/restore' and method=='POST':

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bomaly server. Python standard library only. Start: python3 bomaly.py"""
-import sys,signal,base64
+import sys,signal,base64,collections
 if __name__=='__main__' and '--version' in sys.argv:print('Bomaly 1.2');sys.exit()
 import os
 PORT=int(os.environ.get('PORT') or 8920);HOST=os.environ.get('BOMALY_HOST') or '0.0.0.0'
@@ -38,7 +38,7 @@ from core import *
 import views as V,pay as P,link as K
 from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs,quote,unquote,urlsplit
-DAY=86400;FAIL={};FL=threading.RLock();FLASH={}
+DAY=86400;FAIL={};FL=threading.RLock();FLASH={};MISSED=collections.deque(maxlen=40)
 STATIC={'/onest.woff2':'font/woff2','/bricolage.woff2':'font/woff2','/jspdf-2.5.2.min.js':'text/javascript; charset=utf-8','/icon-192.png':'image/png','/icon-512.png':'image/png','/apple-touch-icon.png':'image/png','/style.css':'text/css; charset=utf-8'}
 key=lambda x:hashlib.sha256(x.encode()).hexdigest()
 pin_print=lambda e,tid:key(json.dumps(e['PINS'].get(tid),sort_keys=True))[:16]
@@ -122,6 +122,8 @@ class B(BASE['H']):
         if rest=='/admin/logout' and get:run('delete from sessions where k=?',key(s.cookie('bm')));return s.send('',303,hdr={'Location':'/','Set-Cookie':s.setck('bm','',0)})
         if rest=='/admin/login' or not(rest=='/admin' or rest.startswith(('/admin/','/api/','/_blob/'))):return s.none()
         if not get and readonly(u):return s.js({'error':'This account is read-only.'},403)
+        if rest=='/admin/reset' and not get:   # a new PIN also ends the wait after wrong tries, which is counted here
+            raw=s.body(2000);import io;s.rfile=io.BytesIO(raw);i=(parse_qs(raw.decode('utf-8','replace')).get('id') or [''])[0];s.unlock((eng(b['id'])['DB']['tenants'].get(i) or {}).get('phone'))
         e,out=s.engine(b,'*',path,s.command);code,hdr,body=out
         if hdr.get('Location','').startswith('/admin'):hdr['Location']=pre+hdr['Location']
         if hdr['Content-Type'].startswith('text/html') and isinstance(body,bytes):
@@ -177,7 +179,7 @@ class B(BASE['H']):
         if p=='/client/new':return s.send(V.client_new(u,s.flash()))
         if p=='/payments':return s.send(V.admin_payments(u,s.flash()))
         if p=='/price':return s.send(V.admin_price(u,s.flash()))
-        if p=='/log':return s.send(V.admin_log(u,s.flash()))
+        if p=='/log':return s.send(V.admin_log(u,s.flash(),list(MISSED)))
         if p=='/backup.zip':note(u,'Downloaded the backup');return s.send(BASE['Path'](full_backup(),True),type='application/zip',hdr={'Content-Disposition':'attachment; filename="bomaly-backup-%s.zip"'%today()})
         m=re.fullmatch(r'/client/([0-9a-f]{12})',p);c=one('select * from clients where id=?',m[1]) if m else None
         if c:return s.send(V.client_page(u,c,s.flash()))
@@ -237,7 +239,8 @@ class B(BASE['H']):
             if u and not u['must'] and (u['role']=='holder' or s.takes_rent(u)):return s.send(V.paste_page(u,'',t))
             return s.go('/')
         o=s.headers.get('Origin') or ''   # another website may not send forms here
-        if o and o!='null' and urlsplit(o).netloc.lower()!=(s.headers.get('Host') or '').lower() or o=='null' or s.headers.get('Sec-Fetch-Site')=='cross-site':s.body();return s.send('Refused',403,'text/plain')
+        site=s.headers.get('Sec-Fetch-Site')   # the browser writes this itself; a proxy in between may change Host, but not this
+        if site in('cross-site','same-site') or site!='same-origin' and (o=='null' or o and urlsplit(o).netloc.lower()!=(s.headers.get('Host') or '').lower()):s.body();return s.send('Refused',403,'text/plain')
         m=re.fullmatch(r'/p/([\w-]{20,30})/(pay|code)',p)
         if m and s.command=='POST':return s.link_write(m[1],m[2])
         m=re.fullmatch(r'/g/([\w-]{10,20})',p)
@@ -275,16 +278,16 @@ class B(BASE['H']):
                 if t in FAIL.get(k,[]):FAIL[k].remove(t)
                 if k in clear:FAIL.pop(k,None)
     def login(s):
-        f={k:v[0] for k,v in parse_qs(s.body(5000).decode('utf-8','replace')).items()};acct=p9(f.get('phone'));secret=f.get('secret','')[:200];nx=safe_next(f.get('next',''));nx='' if nx=='/' else nx
+        f={k:v[0] for k,v in parse_qs(s.body(5000).decode('utf-8','replace')).items()};acct=p9(f.get('phone'));secret=f.get('secret','')[:200];pin=BASE['tidy_pin'](secret);nx=safe_next(f.get('next',''));nx='' if nx=='/' else nx
         dv=s.cookie('bmd');known=bool(dv) and bool(one('select 1 from devices where k=? and acct=?',key(dv),acct));ip=s.ip()
         # a phone that has logged in here before keeps its own count, so nobody else can lock it out
         L=[('d:'+key(dv)+acct,5)] if known else [('i:'+ip+':'+acct,5),('i:'+ip,30),('a:'+acct,20)];t=s.tries(L)
-        if t is None:return s.send(V.login_page('Too many tries. Wait 15 minutes and try again.',nx),429)
+        if t is None:s.failed(acct,'too many tries','lock');return s.send(V.login_page('Too many tries. Wait 15 minutes, or ask for a new PIN.',nx),429)
         found=[];tried=0
         if len(acct)==9 and secret:
             for u in rows("select u.*,c.name cname from users u left join clients c on c.id=u.client where u.phone=? and u.active=1 and u.hash is not null and (c.status is null or c.status!='closed')",'0'+acct):
                 tried+=1
-                if hmac.compare_digest(hp(secret,u['salt']),u['hash']):found.append(['u',u['id'],None,u['hash'][:16],V.WHO[u['role']]+(', '+u['cname'] if u['cname'] else '')])
+                if hmac.compare_digest(hp(secret,u['salt']),u['hash']) or pin!=secret and hmac.compare_digest(hp(pin,u['salt']),u['hash']):found.append(['u',u['id'],None,u['hash'][:16],V.WHO[u['role']]+(', '+u['cname'] if u['cname'] else '')])
             for b in rows("select b.* from buildings b join clients c on c.id=b.client where c.status!='closed'"):
                 try:   # one client's odd or damaged records must not stop anybody else from logging in
                     e=eng(b['id'])
@@ -292,20 +295,36 @@ class B(BASE['H']):
                 except Exception as x:print('Login skipped building %s: %s'%(b['id'],x),flush=True);continue
                 for tid,h in C:
                     tried+=1
-                    if not e['pin_match'](h,secret):continue
+                    if not e['pin_match'](h,pin):continue
                     nh=None;salt=secrets.token_hex(16)
                     if isinstance(h,str):nh={'s':salt,'h':hp(h,salt),'i':1}   # issued by the office: hidden once used
-                    elif weak_pin(secret,acct) and not h.get('w'):nh={**h,'w':1}
+                    elif weak_pin(pin,acct) and not h.get('w'):nh={**h,'w':1}
                     with e['LOCK']:
                         if nh and e['PINS'].get(tid)==h:e['PINS'][tid]=nh;e['save']('pins.json',e['PINS'])
-                        found.append(['t',tid,b['id'],pin_print(e,tid),'Tenant, '+b['name']+' '+e['unit_label'](e['DB']['tenants'][tid])])
+                        e['note_login'](tid,'ok');found.append(['t',tid,b['id'],pin_print(e,tid),'Tenant, '+b['name']+' '+e['unit_label'](e['DB']['tenants'][tid])])
         if not tried:hp(secret or 'x','00'*16)   # an unknown number takes as long as a known one
+        if not found:s.failed(acct,'wrong PIN or password' if tried else 'number not saved, or no PIN yet','bad')
         if not found:return s.send(V.login_page('Wrong phone number, PIN or password.',nx),200)
         s.forgive(L,t,{'d:'+key(dv)+acct,'i:'+ip+':'+acct});tok=dv if known else secrets.token_urlsafe(32)
         run('insert into devices values(?,?,?) on conflict(k) do update set acct=excluded.acct,ts=excluded.ts',key(tok),acct,time.time());run('delete from devices where acct=? and k not in(select k from devices where acct=? order by ts desc limit 10)',acct,acct)
         also=[s.setck('bmd',tok,400*DAY)]
         if len(found)>1:return s.start('c','','/',extra=json.dumps(found),also=also)
         k,who,b,fp,_=found[0];s.start(k,who,nx or '/',b,fp,also=also)
+    def failed(s,acct,why,kind):
+        """Told to the tenant's own landlord (Tenant PINs), and to the admin with most of the number hidden."""
+        if len(acct)!=9:return
+        for b in rows('select * from buildings'):
+            try:
+                e=eng(b['id'])
+                with e['LOCK']:
+                    for tid,x in e['DB']['tenants'].items():
+                        if p9(x.get('phone'))==acct and e['can_login'](x):e['note_login'](tid,kind)
+            except Exception:continue
+        with FL:MISSED.appendleft((now().isoformat(timespec='seconds'),'0'+acct[:3]+'•••'+acct[-3:],why))
+    def unlock(s,phone):
+        a=p9(phone)
+        with FL:
+            for k in [k for k in FAIL if a and k[:2] in('i:','a:','d:') and k.endswith(a)]:FAIL.pop(k,None)
     def change_secret(s,S,u,f):
         pin=u['role'] in('owner','caretaker');new=f.get('a','');bad=lambda m:s.send(V.new_secret_page(u,m))
         if not u['must']:
@@ -433,7 +452,7 @@ class B(BASE['H']):
         if do=='status':
             if f.get('to') in('active','readonly'):run('update clients set status=? where id=?',f['to'],c['id']);note(u,('Opened ' if f['to']=='active' else 'Made read-only: ')+c['name'],c['id'])
             return s.say('The account is open again.' if f.get('to')=='active' else 'The account is read-only now.',to)
-        h=one("select * from users where client=? and role='holder'",c['id']);pw=temp_password();set_secret(h['id'],pw,1);run("delete from sessions where kind='u' and who=?",h['id']);note(u,'Made a new password for '+c['name'],c['id'])
+        h=one("select * from users where client=? and role='holder'",c['id']);pw=temp_password();s.unlock(h['phone']);set_secret(h['id'],pw,1);run("delete from sessions where kind='u' and who=?",h['id']);note(u,'Made a new password for '+c['name'],c['id'])
         s.send(V.client_page(u,c,'',V.secret_card(h['name'],h['phone'],pw,'Password','')))
     # ---- account holder ----
     def post_holder(s,u,p,f,F):
@@ -458,7 +477,7 @@ class B(BASE['H']):
             if m[2]=='active':
                 on=int(f.get('to')=='1');run('update users set active=? where id=?',on,o['id']);run("delete from sessions where kind='u' and who=?",o['id']) if not on else None
                 note(u,('Let %s log in again' if on else 'Stopped the login of %s')%o['name']);return s.say('Saved.','/team/'+o['id'])
-            pin=temp_pin(o['phone']);set_secret(o['id'],pin,1);run("delete from sessions where kind='u' and who=?",o['id']);note(u,'Made a new PIN for '+o['name'])
+            pin=temp_pin(o['phone']);s.unlock(o['phone']);set_secret(o['id'],pin,1);run("delete from sessions where kind='u' and who=?",o['id']);note(u,'Made a new PIN for '+o['name'])
             return s.send(V.team_form(u,o,'',None,'<div style="height:14px"></div>'+V.secret_card(o['name'],o['phone'],pin,'PIN',V.WHO[o['role']].lower())))
         if p=='/settle':
             o=s.member(u,f.get('owner',''),'owner');a=amount(f.get('amount'));d=aday(f.get('date'))

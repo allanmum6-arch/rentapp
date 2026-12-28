@@ -137,9 +137,9 @@ def admin_price(u,msg):
     return page(u,'/price','Price','<div class="d">What clients pay you each month</div>','<div class="nar"><form class="c" method="post" action="/price" style="margin-top:14px"><div class="two"><div>'+fld('a','Each of the first %d houses'%k,a,'number','min="0" max="100000" required')+'</div><div>'+fld('b','Each house after %d'%k,b,'number','min="0" max="100000" required')+'</div></div>'
         +fld('due','Bill is due on day',setting('due_day','5'),'number','min="1" max="28" required')+fld('payto','Where clients pay you',setting('payto'),more='maxlength="80" placeholder="Till 123456, Medsuite"')+'<p class="m">A new price starts with the next bill. Bills already made keep their price.</p><button class="btn y full">Save</button></form><div class="c"><h3>What that comes to</h3>'+''.join('<div class="r"><span>%d houses</span><b>%s</b></div>'%(x,kes(fee(x))) for x in n)+'</div></div>',msg)
 def log_rows(L):return '<div class="c rows" style="margin-top:14px">'+(''.join('<div><b>%s</b><div class="m">%s · %s%s</div></div>'%(E(x['what']),E(datetime.datetime.fromisoformat(x['at']).strftime('%d %b %Y %H:%M')),E(x['user']),' · '+E(x['cname']) if x.get('cname') else '') for x in L) or 'Nothing yet.')+'</div>'
-def admin_log(u,msg):
+def admin_log(u,msg,missed=[]):
     # only the admin's own actions and account events: what a client does with their records stays with the client
-    return page(u,'/log','Log','<div class="d">What you changed</div>',log_rows(rows("select l.*,c.name cname from log l left join clients c on c.id=l.client where l.user in(select name from users where role='admin') or l.user='Bomaly' order by l.id desc limit 200")),msg)
+    return page(u,'/log','Log','<div class="d">What you changed</div>',('<h2>Logins that failed</h2><div class="c rows">'+''.join('<div><b>%s</b> · %s<div class="m">%s</div></div>'%(E(n),E(w),E(datetime.datetime.fromisoformat(a).strftime('%d %b %H:%M'))) for a,n,w in missed[:12])+'</div><h2>What you changed</h2>' if missed else '')+log_rows(rows("select l.*,c.name cname from log l left join clients c on c.id=l.client where l.user in(select name from users where role='admin') or l.user='Bomaly' order by l.id desc limit 200")),msg)
 def more_page(u,msg):
     b='<div class="nar"><div class="c rows" style="margin-top:14px">'
     if u['role']=='admin':
