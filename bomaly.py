@@ -126,9 +126,10 @@ class B(BASE['H']):
         if hdr.get('Location','').startswith('/admin'):hdr['Location']=pre+hdr['Location']
         if hdr['Content-Type'].startswith('text/html') and isinstance(body,bytes):
             t=body.decode();t=re.sub(r'''(["'`(=])/(api|_blob|admin)(?=[/"'`#?> ])''',lambda m:m[1]+pre+'/'+m[2],t)
-            if rest=='/admin':
+            if ' id="nav"' in t:   # the app itself, Tenant PINs and History
                 t=t.replace('</style>','#bmback{display:block;padding:10px 16px;background:#0d3526;color:#ffd25e;text-decoration:none;font-weight:600}'
                     '@media(min-width:1024px){#bmback{position:fixed;left:0;right:0;top:0;height:44px;z-index:8;padding:0 24px;display:flex;align-items:center}body{padding-top:44px}header{top:44px}header h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}nav{top:182px}}@media print{#bmback{display:none}}</style>',1).replace('<body>','<body><a id="bmback" href="/">‹ Bomaly home</a>',1)
+            if rest=='/admin':
                 t=re.sub(r'unitShort\(S\.tenants\[(d\.)?tid\]\.unitId\)',lambda m:'(window.RENT_ACC+'+m[0]+')',t).replace("payStr()||'M-Pesa')","(payStr()||'M-Pesa')+(isPaybill()?', account number '+window.RENT_ACC+unitShort(t.unitId):''))",1).replace('window.RENT_NOTE=','window.RENT_ACC='+json.dumps(P.prefix(b['id']))+';window.RENT_NOTE=',1)
                 if readonly(u):t=t.replace('window.RENT_NOTE="";','window.RENT_NOTE="This account is read-only. You can see everything, but changes are not saved.";')
             body=t.encode()

@@ -180,8 +180,8 @@ def log_page():
     f=lambda x:datetime.datetime.fromisoformat(x).strftime('%d %b %Y %H:%M') if x else ''
     v=''.join('<tr><td>%s<td>%s<br>%s<td class=n>%s<td>%s<br><small>%s</small></tr>'%(E(rno(x)),E(DB['tenants'].get(x.get('tenantId') or '',{}).get('name') or '(deleted)'),dl(x.get('date')),money(num(x.get('amount'))),E(f(x.get('voidAt'))),E(x.get('why') or 'No reason given')) for x in V)
     r=''.join('<tr><td style="white-space:nowrap">%s<td><b>%s</b><br>%s</tr>'%(E(f(x.get('at'))),E(x.get('what')),E(x.get('detail'))) for x in L)
-    return page('<h2>History</h2><p><a href=/admin#more>Back to app</a></p>'+('<h3>Cancelled payments</h3><table><tr><th>Receipt<th>Tenant<th class=n>KES<th>Cancelled</tr>'+v+'</table>' if v else '')
-        +'<h3>Changes made in the landlord app</h3>'+('<table>'+r+'</table>' if r else '<p>Nothing yet. Changes show here from now on.</p>'))
+    return apage('History',('<h3>Cancelled payments</h3><table><tr><th>Receipt<th>Tenant<th class=n>KES<th>Cancelled</tr>'+v+'</table>' if v else '')
+        +'<h3>Changes made in the landlord app</h3>'+('<table>'+r+'</table>' if r else '<p>Nothing yet. Changes show here from now on.</p>'),'more')
 def next_rno():return max([int(num(ST().get('rnoMax')))]+[int(num(q.get('rno'))) for c in('payments','voided') for q in DB[c].values()])+1
 def void_payment(i,why=''):
     """A cancelled payment leaves the accounts but stays on record, and its receipt number is never used again."""
@@ -350,6 +350,12 @@ def rno(p):return 'R%05d'%int(num(p.get('rno'))) if p.get('rno') else '—'
 # ---- landlord pages (unchanged look) ----
 CSS="<meta name=viewport content='width=device-width,initial-scale=1'><style>:root{color-scheme:light dark}body{font:15px system-ui;max-width:640px;margin:auto;padding:16px}input,button,.btn{font:inherit;padding:10px;border-radius:8px;border:1px solid #8886;box-sizing:border-box}input{width:100%;margin:6px 0}button,.btn{background:#1d7a4b;color:#fff;text-decoration:none;display:inline-block}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 3px;border-bottom:1px solid #8884;text-align:left}.n{text-align:right}h2{margin:4px 0}</style>"
 def page(body):return '<!doctype html><meta charset=utf-8><title>Tenant accounts</title>'+CSS+body
+def apage(title,body,tab):
+    """A landlord page made by the server, with the same header and menu as the app."""
+    h=open(ROOT+'/app.html',encoding='utf-8').read();css=re.search(r'<style>.*?</style>',h,re.S)[0];nav=re.search(r'<nav id="nav">.*?</nav>',h,re.S)[0].replace('href="#','href="/admin#').replace('data-v="'+tab+'"','data-v="'+tab+'" class="on" aria-current="page"').replace('class="on" aria-current="page" class="wonly"','class="on wonly"')
+    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>'+E(title)+'</title>'+css
+        +'<style>.pg h2{font-size:22px;text-transform:none;letter-spacing:-.01em;color:var(--ink);margin:2px 2px 6px;font-weight:700}.pg h3{font-size:15px;margin:20px 2px 8px}.pg table{font-size:14px;background:var(--card);border-radius:var(--r);overflow:hidden}.pg td,.pg th{padding:11px 10px;overflow-wrap:anywhere}.pg tr:last-child td{border-bottom:0}.pg td .btn{min-height:44px;white-space:nowrap}.pg td form{margin:0}.pin td:first-child{overflow-wrap:normal}.pin td:has(.btn),.pin td b{white-space:nowrap}.pg td:has(.btn){padding-left:4px;padding-right:6px;width:1%}.pg .back{display:inline-flex;align-items:center;min-height:44px;font-weight:600;text-decoration:none}</style></head>'
+        '<body><header><div><h1 id="bizName">'+E(ST().get('name') or 'Rent Collection')+'</h1><div class="sub">'+E(now().strftime('%A, ')+dl(str(today())))+'</div></div></header><main id="main" class="pg"><a class="back" href="/admin#'+tab+'">‹ Back</a><h2>'+E(title)+'</h2>'+body+'</main>'+nav+'</body></html>')
 def weak_pin(p,phone=''):
     """Too short or easy to guess: 111111, 123456, 121212, 123123, 111222, or part of their phone number."""
     if not re.fullmatch(r'\d{6}',p):return True
@@ -365,9 +371,10 @@ def pins_page():
             PINS[tid]=x
         own=isinstance(PINS[tid],dict);sent=own and PINS[tid].get('i')
         msg=quote(f"Hello {t['name'].split()[0]},\nSee your rent account here (on our Wi-Fi):\n{portal_url()}\n\nLog in with this phone number and "+("the PIN I sent you before." if sent else "the PIN you chose." if own else f"PIN {PINS[tid]}")+f"\n\n{ST().get('name') or ''}")
-        out+=f"<tr><td>{E(t['name'])}<br>{E(t.get('phone'))}<td>"+("<i>In use, hidden</i>" if sent else "<i>Chosen by tenant</i>" if own else f"<b>{PINS[tid]}</b>")+f"<td><a href='https://wa.me/254{p9(t.get('phone'))}?text={msg}'>Send</a><td><form method=post action=/admin/reset><input type=hidden name=id value='{E(tid)}'><button>New</button></form>"
+        ask=E("Make a new PIN for "+(t.get('name') or 'this tenant').replace("'","’")+"? The old one stops working.")
+        out+=f"<tr><td>{E(t['name'])}<br>{E(t.get('phone'))}<td>"+("<i>In use, hidden</i>" if sent else "<i>Chosen by tenant</i>" if own else f"<b>{PINS[tid]}</b>")+f"<td><a class='btn sm p' target=_blank rel=noopener href='https://wa.me/254{p9(t.get('phone'))}?text={msg}'>Send</a><td><form method=post action=/admin/reset onsubmit=\"return confirm('{ask}')\"><input type=hidden name=id value='{E(tid)}'><button class='btn sm'>New</button></form>"
     save('pins.json',PINS)
-    return page(f"<h2>Tenant PINs</h2><p><a href=/admin>Back to app</a></p><p><small>A PIN is hidden once the tenant has logged in with it. If they forget it, tap New: that also logs out their phones.</small></p><table>{out}</table>")+mp_admin()
+    return apage('Tenant PINs','<p class="small muted" style="margin:0 2px 12px">A PIN is hidden once the tenant has logged in with it. If they forget it, tap New: that also logs out their phones.</p>'+(f'<table class="pin">{out}</table>' if out else '<div class="card">No tenants yet.</div>')+'<h3>M-Pesa</h3>'+mp_admin(),'people')
 LAN_RE=r'http://(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)[\d.]+(:\d+)?'
 PORTAL=[(lambda f:open(f).read().strip() if os.path.exists(f) else '')(DATA+'/portal.txt')]
 if not re.fullmatch(LAN_RE,PORTAL[0]):PORTAL[0]=''
