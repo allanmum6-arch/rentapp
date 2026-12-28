@@ -145,6 +145,7 @@ def admin_log(u,msg,missed=[]):
 def more_page(u,msg):
     b='<div class="nar"><div class="c rows" style="margin-top:14px">'
     if u['role']=='admin':
+        a=public_url();h=getattr(HERE,'url','');b+='<div><b>Bomaly’s address</b><p class="m">'+('Links, PIN messages and posters use <b>'+E(a)+'</b>.' if a else 'Not set. Links use whatever address the page was opened with.')+(' That one opens only on your Wi-Fi.' if a and on_lan(a) else '')+'</p><form method="post" action="/address"><label for="address">Address people open</label><input id="address" name="address" inputmode="url" autocapitalize="none" autocomplete="off" maxlength="120" placeholder="https://bomaly.example.co.ke" value="'+E(a or (h if h.startswith('https://') else ''))+'"><button class="btn k full" style="margin-top:12px">Save the address</button></form></div>'
         lb=setting('last_backup');b+='<div><b>Backup</b><p class="m">One file with every client’s records, PINs and photos. It has no password, so keep it somewhere private and away from this phone.'+(' Last one: '+E(datetime.datetime.fromisoformat(lb).strftime('%d %b %Y %H:%M'))+'.' if lb else ' You have not made one yet.')+'</p><a class="btn k" href="/backup.zip">Download the backup</a></div>'
     if u['role']=='holder':
         left,due=bill_state(u['client']);n=count_houses(u['client'])
@@ -289,7 +290,7 @@ def building_form(u,b,msg='',f=None):
             x+='<div class="c"><h3>Payments made without the prompt</h3>'
             if P.listening(t):
                 x+='<p class="m"><b class="ok">On.</b> '+('Safaricom reports each payment as it happens. ' if t['reg']=='ok' else '')+('Every 10 minutes Bomaly also asks for the last 48 hours, so nothing is missed when it was off. ' if t['pull'] else '')+'Last payment heard: '+(E(when(t['heard'])) if t['heard'] else 'none yet. Pay KES 10 to test it')+'.</p>'
-            else:x+='<p class="m">Off. When it is on, a tenant can pay from the M-Pesa menu and the rent still records itself. Safaricom sends the payment to '+(E(URL) if URL.startswith('https://') else 'Bomaly’s own https address, which is not set yet')+'.</p>'
+            else:x+='<p class="m">Off. When it is on, a tenant can pay from the M-Pesa menu and the rent still records itself. Safaricom sends the payment to '+(E(public_url()) if public_url().startswith('https://') else 'Bomaly’s own https address, which is not set yet')+'.</p>'
             for m in(t['regmsg'],t['pullmsg']):
                 if m:x+='<p class="m red">'+E(m)+'</p>'
             if t['reg']!='ok' or not t['pull']:x+='<form method="post" action="/building/'+b['id']+'/listen">'+fld('number','Safaricom number registered for this Paybill or till',t['number'],'tel','placeholder="07XX XXX XXX"')+'<p class="m">Needed for the 48-hour catch-up. Safaricom has it on the Paybill’s details.</p><button class="btn y full">'+('Finish switching on' if P.listening(t) else 'Switch it on')+'</button></form>'

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bomaly server. Python standard library only. Start: python3 bomaly.py"""
 import sys,signal,base64,collections
-if __name__=='__main__' and '--version' in sys.argv:print('Bomaly 1.2');sys.exit()
+if __name__=='__main__' and '--version' in sys.argv:print('Bomaly 1.3');sys.exit()
 import os
 PORT=int(os.environ.get('PORT') or 8920);HOST=os.environ.get('BOMALY_HOST') or '0.0.0.0'
 def claim_port():
@@ -440,6 +440,10 @@ class B(BASE['H']):
             with tx():run('insert into clients values(?,?,?,?,?,?,?)',cid,f['name'][:80],f['kind'],ph,'active',f['fm'],now().isoformat());run("insert into users(id,client,role,name,phone,created) values(?,?,'holder',?,?,?)",uid,cid,f['person'][:80],ph,now().isoformat())
             set_secret(uid,pw,1);note(u,'Added the client '+f['name'][:80],cid)
             return s.send(V.client_page(u,one('select * from clients where id=?',cid),('The account is ready. Send them their login.',False),V.secret_card(f['person'],ph,pw,'Password','')))
+        if p=='/address':
+            t=f.get('address','');a=clean_url(t) if t else ''
+            if t and not(a and re.fullmatch(r'https?://[a-z0-9][a-z0-9.\-]*\.[a-z0-9\-]+(:\d+)?',a) and (a.startswith('https://') or on_lan(a))):return s.say('Type it like https://bomaly.example.co.ke','/more',True)
+            set_setting('address',a);note(u,'Set the address to '+(a or 'none'));return s.say('Saved. New links and messages use '+a+'.' if a else 'Cleared.','/more')
         if p=='/price':
             a,b,d=(plain(f.get(k)) for k in('a','b','due'))
             if None in(a,b,d) or not(0<=a<=100000 and 0<=b<=100000 and 1<=d<=28) or a!=int(a) or b!=int(b) or d!=int(d):return s.say('Check the numbers.','/price',True)
@@ -701,6 +705,6 @@ if __name__=='__main__':
         threading.Thread(target=go,daemon=True).start()
     try:signal.signal(signal.SIGTERM,bye)
     except(ValueError,OSError):pass
-    print('Bomaly: records in %s, %d buildings, port %d.%s'%(DATA,len(ENG),PORT,'' if URL else ' Set BOMALY_URL to your address, so links in messages use it.'),flush=True)
+    print('Bomaly: records in %s, %d buildings, port %d.%s'%(DATA,len(ENG),PORT,'' if public_url() else ' Set the address under More, so links in messages use it.'),flush=True)
     class Srv(ThreadingHTTPServer):daemon_threads=True;request_queue_size=64
     Srv((HOST,PORT),B).serve_forever()

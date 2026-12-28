@@ -18,6 +18,9 @@ def clean_url(x):
     m=re.match(r'\s*(?:(https?):/*)?([\w.\-]+(?::\d+)?)',x or '',re.I)
     return (m[1].lower() if m[1] else 'http' if LAN.match(m[2]) else 'https')+'://'+m[2].lower() if m else ''
 URL=clean_url(os.environ.get('BOMALY_URL'))
+def public_url():
+    """Bomaly's own address: typed in by the admin under More, or else BOMALY_URL."""
+    return setting('address') or URL
 def on_lan(u):return bool(LAN.match(re.sub(r'^https?://','',u or '')))
 HERE=threading.local()   # the address of the request being answered, used in links when BOMALY_URL is not set
 def base_url():
@@ -29,7 +32,7 @@ def base_url():
         except OSError:ip=''
         finally:k.close()
         h='http://'+ip+(m[1] or '') if ip and not ip.startswith('127.') else ''
-    return h if h and on_lan(URL) and on_lan(h) else URL or h or getattr(HERE,'url','')   # a house address in the settings may have an old port: the one in use is right
+    u=public_url();return h if h and on_lan(u) and on_lan(h) else u or h or getattr(HERE,'url','')   # a house address in the settings may have an old port: the one in use is right
 TZ=datetime.timezone(datetime.timedelta(hours=3))
 def now():
     f=os.environ.get('BOMALY_NOW')   # tests only

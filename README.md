@@ -23,7 +23,7 @@ Everybody logs in on the same page with a phone number and a PIN or password. A 
   3. *Catch-up:* every 10 minutes Bomaly asks Safaricom for the last 48 hours, so payments made while the server was off are not lost.
   4. *Pochi, personal number, bank or SACCO:* paste the messages under *Money*, or share them from the phone's SMS app to Bomaly (Add to Home screen first). Tenants can paste their own message on the Pay page.
 - **Never guessed:** a payment that does not clearly belong to one house waits under *Payments to match*. The answer is remembered for that payer. *Wrong house?* takes a payment off again.
-- **To switch it on for a Paybill or till:** set `BOMALY_URL` to the final https address, then Building, *Settings*, put in the keys, and *Switch it on*. Safaricom keeps the address, and changing it later needs approval on their portal. Keys are kept with the records, never in this repository, and are not shown again.
+- **To switch it on for a Paybill or till:** save the final https address (admin, *More*), then Building, *Settings*, put in the keys, and *Switch it on*. Safaricom keeps the address, and changing it later needs approval on their portal. Keys are kept with the records, never in this repository, and are not shown again.
 - **Pay link:** on the Pay page a tenant taps *Let someone pay for me* and gets a link for one person, for example a parent. It needs no login, only pays in for that house, and shows what is owed only if the tenant allows it. The tenant can stop it; all of them stop at move-out. At most 4 pop-ups per link, and 3 per phone number, in 15 minutes.
 - **QR code at the gate:** Building, *Settings*, switch it on and print the poster. The payer types the house number, sees part of the name, and pays. The amount owed is never shown.
 - **A client who has not paid** can be made read-only. Their tenants go on using the app.
@@ -46,11 +46,11 @@ Everybody logs in on the same page with a phone number and a PIN or password. A 
 | `BOMALY_ADMIN_PASSWORD` | a new password, 10 characters or more |
 | `BOMALY_ADMIN_NAME` | your name |
 | `BOMALY_DATA` | `~/bomaly-data` |
-| `BOMALY_URL` | the address people open, for example `https://bomaly.medsuite.co.ke`. Leave out while testing on the Wi-Fi. |
+| `BOMALY_URL` | optional: easier to set in Bomaly itself, as admin, under *More*, *Bomaly's address* |
 
 `BOMALY_DATA` must be outside the app's folder, so an update never touches the records.
 
-**So people outside the Wi-Fi can use it:** in Cloudflare, add a public hostname to the S21's tunnel, service `http://localhost:8920`. Do not put Cloudflare Access in front of it: owners and tenants could not get in. Then set `BOMALY_URL` and redeploy.
+**So people outside the Wi-Fi can use it:** in Cloudflare, add a public hostname to the S21's tunnel, service `http://localhost:8920`. Do not put Cloudflare Access in front of it: owners and tenants could not get in. Then log in as admin and save the address under *More*.
 
 ## Backup, and moving to a VPS
 

@@ -46,7 +46,8 @@ def switch_on(b,number):
     """Ask Safaricom to report every payment to this Paybill or till, and to let us ask for the last 48 hours."""
     t=till_of(b);e=eng(b['id'])
     if not t:return 'Put in the M-Pesa keys first.'
-    if not URL.startswith('https://'):return 'Bomaly needs its own https address first (BOMALY_URL). Safaricom keeps this address, so set the final one.'
+    URL=public_url()
+    if not URL.startswith('https://'):return 'Bomaly needs its own https address first. The admin sets it under More. Safaricom keeps this address, so set the final one.'
     num_=msisdn(number);out=[]
     if t['reg']!='ok':
         link=URL+'/pay/in/%s/%s'%(t['id'],t['token'])
