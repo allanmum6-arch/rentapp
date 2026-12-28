@@ -1,0 +1,563 @@
+#!/usr/bin/env python3
+"""Bomaly server. Python standard library only. Start: python3 bomaly.py"""
+import sys,signal,base64
+if __name__=='__main__' and '--version' in sys.argv:print('Bomaly 1.0');sys.exit()
+import os
+PORT=int(os.environ.get('PORT') or 8920);HOST=os.environ.get('BOMALY_HOST') or '0.0.0.0'
+def claim_port():
+    """After an update Homedroid can lose track of the older copy, which keeps the port. Stop that copy, and only that: a process
+    that runs bomaly.py on this port, from this folder or with the same records."""
+    import socket,time
+    def busy():
+        k=socket.socket()
+        try:k.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);k.bind((HOST,PORT));return False
+        except OSError:return True
+        finally:k.close()
+    if not busy():return
+    me=os.path.realpath(__file__);mine=[]
+    data=lambda env,base:os.path.realpath(os.path.expanduser(env.get('BOMALY_DATA') or base+'/data'))
+    for pid in ([int(x) for x in os.listdir('/proc') if x.isdigit()] if os.path.isdir('/proc') else []):
+        if pid in(os.getpid(),os.getppid()):continue
+        try:
+            args=[x.decode('utf-8','replace') for x in open('/proc/%d/cmdline'%pid,'rb').read().split(b'\0')];scr=[x for x in args[1:6] if x.endswith('bomaly.py')]
+            if not scr:continue
+            env=dict(x.split('=',1) for x in open('/proc/%d/environ'%pid,'rb').read().decode('utf-8','replace').split('\0') if '=' in x);p=os.path.realpath(os.path.join(os.readlink('/proc/%d/cwd'%pid).replace(' (deleted)',''),scr[0]))
+            if int(env.get('PORT') or 8920)==PORT and (p==me or data(env,os.path.dirname(p))==data(os.environ,os.path.dirname(me))):mine.append(pid)
+        except(OSError,ValueError):continue
+    if not mine:raise SystemExit('Port %d is used by another program. Set PORT to a free one, for example 8921, then restart.'%PORT)
+    for sig in(signal.SIGTERM,signal.SIGKILL):
+        for pid in mine:
+            try:os.kill(pid,sig)
+            except OSError:pass
+        for _ in range(24):
+            time.sleep(.25)
+            if not busy():print('Stopped an older copy of Bomaly that held port %d.'%PORT,flush=True);return
+    raise SystemExit('Port %d is still busy. Restart the phone, then start Bomaly again.'%PORT)
+if __name__=='__main__':claim_port()   # before the records are read
+from core import *
+import views as V
+from http.server import ThreadingHTTPServer
+from urllib.parse import parse_qs,quote,unquote,urlsplit
+DAY=86400;FAIL={};FL=threading.RLock();FLASH={}
+STATIC={'/onest.woff2':'font/woff2','/bricolage.woff2':'font/woff2','/jspdf-2.5.2.min.js':'text/javascript; charset=utf-8','/icon-192.png':'image/png','/icon-512.png':'image/png','/apple-touch-icon.png':'image/png','/style.css':'text/css; charset=utf-8'}
+key=lambda x:hashlib.sha256(x.encode()).hexdigest()
+pin_print=lambda e,tid:key(json.dumps(e['PINS'].get(tid),sort_keys=True))[:16]
+def safe_next(x):return x if re.fullmatch(r'/(?![/\\])[\w\-./?=&%#]*',x or '') else '/'
+def amount(x,top=100_000_000):
+    v=plain(x);return int(v) if v is not None and v==int(v) and 0<v<=top else None
+def aday(x,back=3700):
+    d=BASE['pdate'](x);return str(d) if d and today()-datetime.timedelta(days=back)<=d<=today() else None
+class Stop(Exception):pass
+class B(BASE['H']):
+    server_version='Bomaly';sys_version=''
+    # ---- plumbing ----
+    def answer(s,fn):
+        s.out=None;p=s.path.split('?')[0];h=s.headers.get('Host','')
+        HERE.url=('https' if s.https() else 'http')+'://'+h if re.fullmatch(r'[\w.\-]+(:\d+)?|\[[0-9a-f:]+\](:\d+)?',h,re.I) else ''
+        try:fn()
+        except Stop:pass
+        except BASE['TooLarge']:s.js({'error':'That file is too large.'},413);s.close_connection=True
+        except Exception:
+            import traceback
+            print('Error on',s.command,re.sub(r'/pay/cb/.*','/pay/cb',p),flush=True);traceback.print_exc()
+            s.send(V.gate('Something went wrong','<div class="box"><h1>Something went wrong</h1><p>Go back and try again.</p><a class="btn y full" href="/">Open Bomaly</a></div>'),500) if not p.startswith(('/t/','/api/')) and '/api/' not in p else s.js({'error':'Something went wrong. Try again.'},500)
+        if s.out is None:s.none()
+        s.flush_out()
+    def do_GET(s):s.answer(s.read_)
+    def do_HEAD(s):s.answer(s.read_)
+    def do_POST(s):s.answer(s.write_)
+    def do_PUT(s):s.answer(s.write_)
+    def do_DELETE(s):s.answer(s.write_)
+    def none(s):s.send(V.gate('Not found','<div class="box"><h1>That page is not here</h1><p>It may have moved, or your login does not open it.</p><a class="btn y full" href="/">Open Bomaly</a></div>'),404)
+    def local(s):return s.client_address[0] in('127.0.0.1','::1')
+    def https(s):return s.local() and s.headers.get('X-Forwarded-Proto')=='https'
+    def ip(s):return (s.headers.get('CF-Connecting-IP') if s.local() else '') or s.client_address[0]   # only the tunnel on this machine may say who is calling
+    def cookie(s,n):m=re.search(r'(?:^|;\s*)'+n+r'=([\w-]+)',s.headers.get('Cookie',''));return m[1] if m else ''
+    def setck(s,n,v,life):return '%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=%d%s'%(n,v,life,'; Secure' if s.https() else '')
+    def query(s):return {k:v[0] for k,v in parse_qs(urlsplit(s.path).query,keep_blank_values=True).items()}
+    # ---- who is this ----
+    def session(s):
+        c=s.cookie('bm');r=one('select * from sessions where k=? and exp>?',key(c),time.time()) if c else None
+        if not r:return None
+        if r['kind']=='c':return r
+        if r['kind']=='u':
+            u=one('select * from users where id=? and active=1',r['who'])
+            if not u or (u['hash'] or '')[:16]!=r['fp']:return None
+            if u['client'] and one('select status from clients where id=?',u['client'])['status']=='closed':return None
+            return {**r,'u':u}
+        b=one("select b.* from buildings b join clients c on c.id=b.client where b.id=? and c.status!='closed'",r['building'])
+        if not b:return None
+        e=eng(b['id'])
+        with e['LOCK']:
+            t=e['DB']['tenants'].get(r['who'])
+            return {**r,'b':b} if t and e['can_login'](t) and pin_print(e,r['who'])==r['fp'] else None
+    def start(s,kind,who,to,building=None,fp='',extra='',also=[]):
+        tok=secrets.token_urlsafe(32);u=one('select role from users where id=?',who) if kind=='u' else None
+        life=600 if kind=='c' else 30*DAY if kind=='t' or u['role'] in('caretaker','owner') else DAY//2
+        old=s.cookie('bm')
+        with tx():
+            run('delete from sessions where k=? or exp<?',key(old) if old else '',time.time());run('insert into sessions values(?,?,?,?,?,?,?)',key(tok),kind,who,building,fp,extra,time.time()+life)
+        if u:run('update users set last=? where id=?',now().isoformat(timespec='seconds'),who)
+        s.send('',303,hdr={'Location':to,'Set-Cookie':[s.setck('bm',tok,life)]+also})
+    def say(s,msg,to,bad=False):
+        """Go to a page and show a message there once."""
+        with FL:
+            for k in [k for k,v in FLASH.items() if v[2]<time.time()]:FLASH.pop(k)
+            FLASH[key(s.cookie('bm'))]=(msg,bad,time.time()+60)
+        s.go(to)
+    def flash(s):
+        with FL:f=FLASH.pop(key(s.cookie('bm')),None)
+        return f[:2] if f else ''
+    # ---- a page of one building, made by that building's own engine ----
+    def engine(s,b,who,path,method):
+        e=eng(b['id']);h=object.__new__(e['H']);h.__dict__.update(s.__dict__);h.path=path;h.out=None
+        h.who=lambda:who;h.outside=lambda p:False;h.tunnel=lambda:True;h.flush_out=lambda:None
+        h.handle_it(h.read_page) if method in('GET','HEAD') else h.handle_it(h.write,method)
+        s.close_connection=h.close_connection;return e,h.out
+    def records(s,u,b,rest):
+        """The full rent app of one building, for the account holder (or an owner allowed to edit)."""
+        path=rest+('?'+urlsplit(s.path).query if urlsplit(s.path).query else '');pre='/b/'+b['id'];get=s.command in('GET','HEAD')
+        if rest=='/admin/logout' and get:run('delete from sessions where k=?',key(s.cookie('bm')));return s.send('',303,hdr={'Location':'/','Set-Cookie':s.setck('bm','',0)})
+        if rest=='/admin/login' or not(rest=='/admin' or rest.startswith(('/admin/','/api/','/_blob/'))):return s.none()
+        if not get and readonly(u):return s.js({'error':'This account is read-only.'},403)
+        e,out=s.engine(b,'*',path,s.command);code,hdr,body=out
+        if hdr.get('Location','').startswith('/admin'):hdr['Location']=pre+hdr['Location']
+        if hdr['Content-Type'].startswith('text/html') and isinstance(body,bytes):
+            t=body.decode();t=re.sub(r'''(["'`(=])/(api|_blob|admin)(?=[/"'`#?> ])''',lambda m:m[1]+pre+'/'+m[2],t)
+            if rest=='/admin':
+                t=t.replace('</style>','#bmback{display:block;padding:10px 16px;background:#0d3526;color:#ffd25e;text-decoration:none;font-weight:600}</style>',1).replace('<body>','<body><a id="bmback" href="/">‹ Bomaly home</a>',1)
+                if readonly(u):t=t.replace('window.RENT_NOTE="";','window.RENT_NOTE="This account is read-only. You can see everything, but changes are not saved.";')
+            body=t.encode()
+        s.out=(code,hdr,body)
+    # ---- reading ----
+    def read_(s):
+        p=urlsplit(s.path).path
+        if p in STATIC:return s.send(BASE['Path'](ROOT+p),type=STATIC[p],hdr={'Cache-Control':'public, max-age=31536000, immutable' if p!='/icon-192.png' else 'public, max-age=86400'})
+        S=s.session();q=s.query()
+        if p=='/manifest.webmanifest':
+            n=eng(S['b']['id'])['ST']().get('name') if S and S['kind']=='t' else 'Bomaly'
+            return s.send(json.dumps({'name':n or 'Bomaly','short_name':(n or 'Bomaly')[:15],'start_url':'/','scope':'/','display':'standalone','background_color':'#0d3526','theme_color':'#0d3526','icons':[{'src':'/icon-192.png','sizes':'192x192','type':'image/png'},{'src':'/icon-512.png','sizes':'512x512','type':'image/png','purpose':'any maskable'}]}),type='application/manifest+json')
+        if not S:
+            if p=='/':return s.send(V.login_page('',safe_next(q['next']) if q.get('next') else ''))
+            return s.go('/?next='+quote(s.path,safe='')) if s.command=='GET' and not '/api/' in p else s.send('Login required',401)
+        if S['kind']=='c':return s.send(V.choose_page([(i,x[4]) for i,x in enumerate(json.loads(S['extra']))]))
+        if S['kind']=='t':
+            if p=='/logout':run('delete from sessions where k=?',S['k']);return s.send('',303,hdr={'Location':'/','Set-Cookie':s.setck('bm','',0)})
+            if p.startswith(('/admin','/api','/_blob','/b/')):return s.none()
+            e,out=s.engine(S['b'],S['who'],s.path,s.command);code,hdr,body=out
+            if code==401:return s.none()
+            if p=='/pay' and code==200:
+                x='<section class="card" id="receipts">';t=body.decode()
+                if x in t:body=t.replace(x,V.codes_card(e,S['b']['id'],S['who'])+x,1).encode()
+            s.out=(code,hdr,body);return
+        u=S['u'];r=u['role']
+        if p=='/password':return s.send(V.new_secret_page(u))
+        if u['must']:return s.go('/password')
+        m=re.fullmatch(r'/b/([0-9a-f]{12})(/.*)',p)
+        if m:
+            b=V.building(u,m[1])
+            return s.records(u,b,m[2]) if b and (r=='holder' or r=='owner' and can(u,'edit')) else s.none()
+        if p=='/more':return s.send(V.more_page(u,s.flash()))
+        f=getattr(s,'get_'+r);f(u,p,q)
+    def get_admin(s,u,p,q):
+        if p=='/':return s.send(V.admin_home(u,s.flash()))
+        if p=='/client/new':return s.send(V.client_new(u,s.flash()))
+        if p=='/payments':return s.send(V.admin_payments(u,s.flash()))
+        if p=='/price':return s.send(V.admin_price(u,s.flash()))
+        if p=='/log':return s.send(V.admin_log(u,s.flash()))
+        if p=='/backup.zip':note(u,'Downloaded the backup');return s.send(BASE['Path'](full_backup(),True),type='application/zip',hdr={'Content-Disposition':'attachment; filename="bomaly-backup-%s.zip"'%today()})
+        m=re.fullmatch(r'/client/([0-9a-f]{12})',p);c=one('select * from clients where id=?',m[1]) if m else None
+        if c:return s.send(V.client_page(u,c,s.flash()))
+    def get_holder(s,u,p,q):
+        if p=='/':return s.send(V.holder_home(u,s.flash(),q))
+        if p=='/money':return s.send(V.money_page(u,s.flash(),q))
+        if p=='/repairs':return s.send(V.holder_repairs(u,s.flash()))
+        if p=='/ask/new':return s.send(V.ask_new(u,s.flash()))
+        if p=='/team':return s.send(V.team_page(u,s.flash()))
+        if p=='/team/new':return s.send(V.team_form(u,None,s.flash()))
+        if p=='/building/new':return s.send(V.building_form(u,None,s.flash()))
+        if p=='/log':return s.send(V.page(u,'/more','History','',V.log_rows(rows('select * from log where client=? order by id desc limit 200',u['client']))))
+        if p=='/statement':
+            o=s.member(u,q.get('owner',''),'owner')
+            if o:return s.send(V.statement(u,o,s.flash(),q))
+        m=re.fullmatch(r'/building/([0-9a-f]{12})',p);b=V.building(u,m[1]) if m else None
+        if b:return s.send(V.building_form(u,b,s.flash()))
+        m=re.fullmatch(r'/team/([0-9a-f]{12})',p);o=s.member(u,m[1]) if m else None
+        if o:return s.send(V.team_form(u,o,s.flash()))
+    def get_owner(s,u,p,q):
+        if p=='/':return s.send(V.owner_home(u,s.flash()))
+        if p=='/statement':return s.send(V.statement(u,u,s.flash(),q))
+    def get_caretaker(s,u,p,q):
+        if p=='/':return s.send(V.care_home(u,s.flash(),q))
+        if p=='/houses':return s.send(V.care_houses(u,s.flash()))
+        if p=='/repairs':return s.send(V.care_repairs(u,s.flash()))
+        if p=='/report' and can(u,'fix'):return s.send(V.care_report(u,s.flash()))
+        m=re.fullmatch(r'/file/([0-9a-f]{12})/(\w+)',p);b=V.building(u,m[1]) if m else None
+        if b and can(u,'fix'):   # photos of repairs only, never a tenant's documents
+            e=eng(b['id']);ok=any(m[2]==x or isinstance(x,dict) and m[2]==x.get('id') for r in e['DB']['requests'].values() if e['rkind'](r)=='repair' for x in [r.get('photo')]+list(r.get('photos') or []))
+            f=e['DATA']+'/files/'+m[2]
+            if ok and os.path.exists(f):return s.send(BASE['Path'](f),type=e['sniff_file'](f))
+    def member(s,u,i,role=None):
+        """Someone in this account's own team."""
+        x=one("select * from users where id=? and client=? and role in('owner','caretaker')",i,u['client']);return x if x and role in(None,x['role']) else None
+    # ---- writing ----
+    def write_(s):
+        p=urlsplit(s.path).path
+        m=re.fullmatch(r'/pay/cb/([0-9a-f]{12})/(\w+)',p)
+        if m and s.command=='POST' and one('select 1 from buildings where id=?',m[1]):
+            s.out=s.engine({'id':m[1]},None,'/pay/cb/'+m[2],'POST')[1];return
+        o=s.headers.get('Origin') or ''   # another website may not send forms here
+        if o and o!='null' and urlsplit(o).netloc.lower()!=(s.headers.get('Host') or '').lower() or o=='null' or s.headers.get('Sec-Fetch-Site')=='cross-site':s.body();return s.send('Refused',403,'text/plain')
+        if p=='/login':return s.login()
+        S=s.session()
+        if not S:s.body();return s.js({'error':'Please log in again'},401) if p.startswith('/t/') or '/api/' in p else s.go('/')
+        if S['kind']=='t':return s.tenant_write(S,p)
+        if S['kind']=='c':
+            L=json.loads(S['extra']);i=(parse_qs(s.body(5000).decode('utf-8','replace')).get('i') or [''])[0]
+            if p!='/choose' or not re.fullmatch(r'\d{1,2}',i) or int(i)>=len(L):return s.go('/')
+            k,who,b,fp,_=L[int(i)];return s.start(k,who,'/',b,fp)
+        u=S['u'];m=re.fullmatch(r'/b/([0-9a-f]{12})(/.*)',p)
+        if m:
+            b=V.building(u,m[1]) if not u['must'] else None
+            if b and (u['role']=='holder' or u['role']=='owner' and can(u,'edit')):return s.records(u,b,m[2])
+            s.body();return s.js({},404)
+        if s.command!='POST':s.body();return s.none()
+        raw=s.body(12_000_000);F=parse_qs(raw.decode('utf-8','replace'),keep_blank_values=True);f={k:v[0].strip() for k,v in F.items()}
+        if p=='/logout':run('delete from sessions where k=?',S['k']);return s.send('',303,hdr={'Location':'/','Set-Cookie':s.setck('bm','',0)})
+        if p=='/password':return s.change_secret(S,u,f)
+        if u['must']:return s.go('/password')
+        if readonly(u):return s.say('This account is read-only, so nothing was changed.','/',True)
+        getattr(s,'post_'+u['role'])(u,p,f,F)
+    def tries(s,L):
+        t=time.time()
+        with FL:
+            for k in [k for k,v in FAIL.items() if not v or v[-1]<t-900]:FAIL.pop(k,None)
+            if any(len([x for x in FAIL.get(k,[]) if x>t-900])>=n for k,n in L):return None
+            for k,_ in L:FAIL.setdefault(k,[]).append(t)   # counted first, taken back when it is right
+        return t
+    def forgive(s,L,t,clear):
+        with FL:
+            for k,_ in L:
+                if t in FAIL.get(k,[]):FAIL[k].remove(t)
+                if k in clear:FAIL.pop(k,None)
+    def login(s):
+        f={k:v[0] for k,v in parse_qs(s.body(5000).decode('utf-8','replace')).items()};acct=p9(f.get('phone'));secret=f.get('secret','')[:200];nx=safe_next(f.get('next',''));nx='' if nx=='/' else nx
+        dv=s.cookie('bmd');known=bool(dv) and bool(one('select 1 from devices where k=? and acct=?',key(dv),acct));ip=s.ip()
+        # a phone that has logged in here before keeps its own count, so nobody else can lock it out
+        L=[('d:'+key(dv)+acct,5)] if known else [('i:'+ip+':'+acct,5),('i:'+ip,30),('a:'+acct,20)];t=s.tries(L)
+        if t is None:return s.send(V.login_page('Too many tries. Wait 15 minutes and try again.',nx),429)
+        found=[];tried=0
+        if len(acct)==9 and secret:
+            for u in rows("select u.*,c.name cname from users u left join clients c on c.id=u.client where u.phone=? and u.active=1 and u.hash is not null and (c.status is null or c.status!='closed')",'0'+acct):
+                tried+=1
+                if hmac.compare_digest(hp(secret,u['salt']),u['hash']):found.append(['u',u['id'],None,u['hash'][:16],V.WHO[u['role']]+(', '+u['cname'] if u['cname'] else '')])
+            for b in rows("select b.* from buildings b join clients c on c.id=b.client where c.status!='closed'"):
+                try:   # one client's odd or damaged records must not stop anybody else from logging in
+                    e=eng(b['id'])
+                    with e['LOCK']:C=[(tid,e['PINS'][tid]) for tid,x in e['DB']['tenants'].items() if p9(x.get('phone'))==acct and tid in e['PINS'] and e['can_login'](x)]
+                except Exception as x:print('Login skipped building %s: %s'%(b['id'],x),flush=True);continue
+                for tid,h in C:
+                    tried+=1
+                    if not e['pin_match'](h,secret):continue
+                    nh=None;salt=secrets.token_hex(16)
+                    if isinstance(h,str):nh={'s':salt,'h':hp(h,salt),'i':1}   # issued by the office: hidden once used
+                    elif weak_pin(secret,acct) and not h.get('w'):nh={**h,'w':1}
+                    with e['LOCK']:
+                        if nh and e['PINS'].get(tid)==h:e['PINS'][tid]=nh;e['save']('pins.json',e['PINS'])
+                        found.append(['t',tid,b['id'],pin_print(e,tid),'Tenant, '+b['name']+' '+e['unit_label'](e['DB']['tenants'][tid])])
+        if not tried:hp(secret or 'x','00'*16)   # an unknown number takes as long as a known one
+        if not found:return s.send(V.login_page('Wrong phone number, PIN or password.',nx),200)
+        s.forgive(L,t,{'d:'+key(dv)+acct,'i:'+ip+':'+acct});tok=dv if known else secrets.token_urlsafe(32)
+        run('insert into devices values(?,?,?) on conflict(k) do update set acct=excluded.acct,ts=excluded.ts',key(tok),acct,time.time());run('delete from devices where acct=? and k not in(select k from devices where acct=? order by ts desc limit 10)',acct,acct)
+        also=[s.setck('bmd',tok,400*DAY)]
+        if len(found)>1:return s.start('c','','/',extra=json.dumps(found),also=also)
+        k,who,b,fp,_=found[0];s.start(k,who,nx or '/',b,fp,also=also)
+    def change_secret(s,S,u,f):
+        pin=u['role'] in('owner','caretaker');new=f.get('a','');bad=lambda m:s.send(V.new_secret_page(u,m))
+        if not u['must']:
+            L=[('p:'+u['id'],5)];t=s.tries(L)
+            if t is None:return bad('Too many tries. Wait 15 minutes.')
+            if not hmac.compare_digest(hp(f.get('now','')[:200],u['salt']),u['hash']):return bad('The one you use now is wrong.')
+            s.forgive(L,t,{'p:'+u['id']})
+        if pin and not re.fullmatch(r'\d{6}',new):return bad('Use 6 digits.')
+        if pin and weak_pin(new,u['phone']) or not pin and len(set(new))<4:return bad('That one is easy to guess. Choose another one.')
+        if not pin and not 8<=len(new)<=200:return bad('Use 8 characters or more.')
+        if new!=f.get('b',''):return bad('The two are not the same.')
+        if hmac.compare_digest(hp(new,u['salt']),u['hash']):return bad('Choose one that is different from the old one.')
+        set_secret(u['id'],new,0);h=one('select hash from users where id=?',u['id'])['hash']
+        with tx():run("delete from sessions where kind='u' and who=? and k!=?",u['id'],S['k']);run('update sessions set fp=? where k=?',h[:16],S['k'])
+        s.say('Saved. Use the new one next time you log in.','/')
+    def tenant_write(s,S,p):
+        if not p.startswith('/t/'):s.body();return s.none()
+        if p!='/t/code':
+            e,out=s.engine(S['b'],S['who'],p,s.command)
+            if p=='/t/pin' and out[0]==200:
+                with e['LOCK']:fp=pin_print(e,S['who'])
+                run("delete from sessions where kind='t' and who=? and building=? and k!=? and fp!=?",S['who'],S['building'],S['k'],fp);run('update sessions set fp=? where k=?',fp,S['k'])
+            s.out=out;return
+        raw=s.body(5000)
+        if s.headers.get('X-T')!='1':return s.js({},403)
+        try:f=json.loads(raw);assert isinstance(f,dict)
+        except(ValueError,AssertionError):return s.js({'error':'Something went wrong. Try again.'},400)
+        a=amount(f.get('amount'),10_000_000);d=aday(f.get('date'),120);c=re.sub(r'\s','',str(f.get('code') or '')).upper();b=S['b'];e=eng(b['id'])
+        if not a:return s.js({'error':'Enter the amount in whole shillings'},400)
+        if not d:return s.js({'error':'Choose the date you paid, in the last 4 months'},400)
+        if not re.fullmatch(r'[A-Z0-9\-/]{6,20}',c):return s.js({'error':'Type the code as it is in the message'},400)
+        with e['LOCK']:known=any(str(x.get('ref') or '').upper()==c for x in e['DB']['payments'].values())
+        if known:return s.js({'error':'That payment is already on your account'},409)
+        with tx():
+            if one("select 1 from codes where building=? and code=? and status!='no'",b['id'],c):r=({'error':'That code was already sent'},409)
+            elif one("select count(*) n from codes where building=? and tenant=? and created>?",b['id'],S['who'],(now()-datetime.timedelta(days=1)).isoformat())['n']>=5:r=({'error':'You have sent 5 codes today. Please call the office.'},429)
+            else:run('insert into codes values(?,?,?,?,?,?,?,?,?)',new_id(),b['id'],S['who'],c,a,d,'wait',None,now().isoformat());r=({'msg':'Sent. It shows on your account once it is checked.','reload':True},200)
+        s.js(*r)
+    # ---- admin ----
+    def post_admin(s,u,p,f,F):
+        if p=='/client/new':
+            ph=msisdn(f.get('phone'));ok=f.get('kind') in('agent','landlord') and f.get('name') and f.get('person') and re.fullmatch(r'20\d\d-\d\d',f.get('fm',''))
+            if not ok or not ph:return s.send(V.client_new(u,('Enter a phone number like 0712 345 678.' if ok else 'Fill in every box.',True),f))
+            cid,uid=new_id(),new_id();pw=temp_password();ph='0'+ph[3:]
+            with tx():run('insert into clients values(?,?,?,?,?,?,?)',cid,f['name'][:80],f['kind'],ph,'active',f['fm'],now().isoformat());run("insert into users(id,client,role,name,phone,created) values(?,?,'holder',?,?,?)",uid,cid,f['person'][:80],ph,now().isoformat())
+            set_secret(uid,pw,1);note(u,'Added the client '+f['name'][:80],cid)
+            return s.send(V.client_page(u,one('select * from clients where id=?',cid),('The account is ready. Send them their login.',False),V.secret_card(f['person'],ph,pw,'Password','')))
+        if p=='/price':
+            a,b,d=(plain(f.get(k)) for k in('a','b','due'))
+            if None in(a,b,d) or not(0<=a<=100000 and 0<=b<=100000 and 1<=d<=28) or a!=int(a) or b!=int(b) or d!=int(d):return s.say('Check the numbers.','/price',True)
+            for k,v in(('fee_first',int(a)),('fee_rest',int(b)),('due_day',int(d)),('payto',f.get('payto','')[:80])):set_setting(k,v)
+            note(u,'Set the price to KES %d, then KES %d'%(a,b));return s.say('Saved. The next bills use these prices.','/price')
+        m=re.fullmatch(r'/client/([0-9a-f]{12})/(paid|void|secret|status)',p);c=one('select * from clients where id=?',m[1]) if m else None
+        if not c:return s.none()
+        to='/client/'+c['id'];do=m[2]
+        if do=='paid':
+            a=amount(f.get('amount'),10_000_000);d=aday(f.get('date'));ref=f.get('ref','').upper()[:20]
+            if not a or not d:return s.say('Enter whole shillings and a date up to today.',to,True)
+            with tx():
+                dup=ref and one('select 1 from paid where ref=? and voided is null',ref)
+                if not dup:run('insert into paid(client,amount,date,ref,created) values(?,?,?,?,?)',c['id'],a,d,ref,now().isoformat())
+            if dup:return s.say('The code '+ref+' is already recorded.',to,True)
+            note(u,'Recorded %s from %s'%(kes(a),c['name']),c['id']);return s.say('Payment saved.',to)
+        if do=='void':
+            x=one('select * from paid where id=? and client=? and voided is null',f.get('id'),c['id'])
+            if x:run('update paid set voided=? where id=?',now().isoformat(),x['id']);note(u,'Cancelled a payment of %s from %s'%(kes(x['amount']),c['name']),c['id'])
+            return s.say('Payment cancelled.',to)
+        if do=='status':
+            if f.get('to') in('active','readonly'):run('update clients set status=? where id=?',f['to'],c['id']);note(u,('Opened ' if f['to']=='active' else 'Made read-only: ')+c['name'],c['id'])
+            return s.say('The account is open again.' if f.get('to')=='active' else 'The account is read-only now.',to)
+        h=one("select * from users where client=? and role='holder'",c['id']);pw=temp_password();set_secret(h['id'],pw,1);run("delete from sessions where kind='u' and who=?",h['id']);note(u,'Made a new password for '+c['name'],c['id'])
+        s.send(V.client_page(u,c,'',V.secret_card(h['name'],h['phone'],pw,'Password','')))
+    # ---- account holder ----
+    def post_holder(s,u,p,f,F):
+        if p=='/building/new' or re.fullmatch(r'/building/[0-9a-f]{12}',p):return s.save_building(u,p,f)
+        m=re.fullmatch(r'/building/([0-9a-f]{12})/mpesa',p);b=V.building(u,m[1]) if m else None
+        if b:return s.save_mpesa(u,b,f)
+        if p=='/team/new' or re.fullmatch(r'/team/[0-9a-f]{12}',p):return s.save_member(u,p,f,F)
+        m=re.fullmatch(r'/team/([0-9a-f]{12})/(secret|active)',p);o=s.member(u,m[1]) if m else None
+        if o:
+            if m[2]=='active':
+                on=int(f.get('to')=='1');run('update users set active=? where id=?',on,o['id']);run("delete from sessions where kind='u' and who=?",o['id']) if not on else None
+                note(u,('Let %s log in again' if on else 'Stopped the login of %s')%o['name']);return s.say('Saved.','/team/'+o['id'])
+            pin=temp_pin(o['phone']);set_secret(o['id'],pin,1);run("delete from sessions where kind='u' and who=?",o['id']);note(u,'Made a new PIN for '+o['name'])
+            return s.send(V.team_form(u,o,'',None,'<div style="height:14px"></div>'+V.secret_card(o['name'],o['phone'],pin,'PIN',V.WHO[o['role']].lower())))
+        if p=='/settle':
+            o=s.member(u,f.get('owner',''),'owner');a=amount(f.get('amount'));d=aday(f.get('date'))
+            if not o or f.get('dir') not in('to_owner','from_owner'):return s.none()
+            if not a or not d:return s.say('Enter whole shillings and a date up to today.','/money',True)
+            run('insert into settle(client,owner,amount,dir,date,ref,by,created) values(?,?,?,?,?,?,?,?)',u['client'],o['id'],a,f['dir'],d,f.get('ref','')[:30],u['name'],now().isoformat())
+            note(u,('Paid %s to %s' if f['dir']=='to_owner' else 'Received %s from %s')%(kes(a),o['name']));return s.say('Saved.','/money?m='+d[:7])
+        if p=='/settle/void':
+            x=one('select * from settle where id=? and client=? and voided is null',f.get('id'),u['client'])
+            if x:run('update settle set voided=? where id=?',now().isoformat(),x['id']);note(u,'Cancelled an entry of '+kes(x['amount'])+' with an owner')
+            return s.say('Cancelled.','/money?m='+f['m'] if re.fullmatch(r'20\d\d-\d\d',f.get('m','')) else '/money')
+        if p=='/code':return s.answer_code(u,f)
+        if p=='/ask/new':
+            b=V.building(u,f.get('b',''));a=amount(f.get('amount'),50_000_000)
+            if not b or not b['owner'] or not f.get('what') or not a:return s.send(V.ask_new(u,('Say what is needed and what it costs.',True),f))
+            run('insert into asks(id,building,what,amount,status,by,created) values(?,?,?,?,?,?,?)',new_id(),b['id'],f['what'][:120],a,'owner',u['name'],now().isoformat());note(u,'Asked the owner to approve %s for %s'%(kes(a),f['what'][:120]));return s.say('Sent to the owner.','/repairs')
+        if p=='/ask':
+            x,b=s.ask_of(u,f)
+            if not x:return s.none()
+            to=f.get('to')
+            if x['status']=='holder' and to in('owner','approved','declined'):
+                a=amount(f.get('amount'),50_000_000) if f.get('amount') else (None if to!='declined' else 0)
+                if a is None or to=='owner' and not b['owner']:return s.say('Enter what it costs first.','/repairs',True)
+                run("update asks set status=?,amount=?,answered=? where id=? and status='holder'",to,a or x['amount'],now().isoformat(),x['id']);note(u,{'owner':'Asked the owner to approve ','approved':'Approved ','declined':'Declined '}[to]+x['what']);return s.say('Saved.','/repairs')
+            if x['status']=='approved' and to=='paid' and run("update asks set status='paid',answered=? where id=? and status='approved'",now().isoformat(),x['id']):
+                e=eng(b['id'])
+                with e['LOCK']:e['db_write']('expenses','bm'+x['id'],{'cat':'Repairs & maintenance','amount':x['amount'],'date':str(today()),'unitId':'','method':'M-Pesa','note':x['what'],'created':int(time.time()*1000)});e['commit']()
+                note(u,'Paid %s for %s'%(kes(x['amount']),x['what']));return s.say('Added to the expenses of '+b['name']+'.','/repairs')
+            return s.say('That was already answered.','/repairs',True)
+        s.none()
+    def ask_of(s,u,f):
+        x=one('select * from asks where id=?',f.get('id',''));b=V.building(u,x['building']) if x else None;return (x,b) if b else (None,None)
+    def answer_code(s,u,f):
+        c=one('select * from codes where id=?',f.get('id',''));b=V.building(u,c['building']) if c else None;back='/money' if u['role']=='holder' else '/'
+        if not b or confirmer(b)!=u['role']:return s.none()
+        ok=f.get('to')=='ok'
+        if not run("update codes set status=?,by=? where id=? and status='wait'",'ok' if ok else 'no',u['name'],c['id']):return s.say('That code was already answered.',back,True)
+        if ok:
+            try:add_payment(eng(b['id']),c['tenant'],c['amount'],c['date'],'M-Pesa',c['code'],'','Code sent by the tenant, confirmed by '+u['name'])
+            except ValueError as x:run("update codes set status='no' where id=?",c['id']);return s.say(str(x),back,True)
+        note(u,('Confirmed ' if ok else 'Did not find ')+kes(c['amount'])+' with code '+c['code']);s.say('Added to the tenant’s account.' if ok else 'The tenant sees that it was not received.',back)
+    def save_building(s,u,p,f):
+        b=V.building(u,p[10:]) if p!='/building/new' else None
+        if p!='/building/new' and not b:return s.none()
+        ag=one('select kind from clients where id=?',u['client'])['kind']=='agent';bad=lambda m:s.send(V.building_form(u,b,(m,True),f))
+        name=f.get('name','')[:60];own=s.member(u,f.get('owner',''),'owner') if ag and f.get('owner') else None;pct=plain(f.get('pct','')) if ag else 0;base=f.get('base','rent');payto=f.get('payto','holder') if own else 'holder'
+        if not name:return bad('Give the building a name.')
+        if ag and f.get('owner') and not own:return bad('Choose the owner again.')
+        if own and (pct is None or pct>100):return bad('Enter the commission as a number from 0 to 100.')
+        if base not in('rent','all') or payto not in('holder','owner'):return s.none()
+        if not own:pct=0
+        R={k:plain(f[x]) if f.get(x) else 0 for k,x in(('waterRate','wr'),('elecRate','er'),('garbage','gb'))} if not b else {}
+        if None in R.values():return bad('Enter the prices as numbers.')
+        frm=f.get('from') if b and f.get('from') in(cur(),nxt(cur())) else cur();bid=b['id'] if b else new_id()
+        if b and b['owner'] and b['owner']!=(own or {}).get('id') and one('select 1 from settle where owner=?',b['owner']) :return bad('This building already has payments recorded with its owner. Settle and add the new owner’s building separately.')
+        with tx():
+            if b:run('update buildings set name=?,owner=? where id=?',name,own['id'] if own else None,bid)
+            else:run('insert into buildings(id,client,owner,name,created) values(?,?,?,?,?)',bid,u['client'],own['id'] if own else None,name,now().isoformat())
+            run('delete from terms where building=? and month>=?',bid,frm);run('insert into terms values(?,?,?,?,?)',bid,frm,pct,base,payto)
+        e=eng(bid)
+        with e['LOCK']:
+            S=e['DB']['settings'];S.update(name=name,payName=f.get('payname','')[:40],payNo=f.get('payno','')[:40]);S.update(R)
+            if not b:S.update(phone=u['phone'],landlord=u['name'],penaltyAmt=0,penaltyGrace=5)
+            e['log']('Settings changed on the Bomaly page',name);e['commit']()
+        note(u,('Changed the settings of ' if b else 'Added the building ')+name);s.say('Saved.' if b else 'Added. Now put in its houses and tenants.','/building/'+bid)
+    def save_mpesa(s,u,b,f):
+        old=json.loads(b['mpesa'] or '{}');to='/building/'+b['id'];new={}
+        if not f.get('off'):
+            new={k:f.get('m_'+k,'')[:300] for k in('KEY','SECRET','PASSKEY','SHORTCODE','TILL','ENV')}
+            for k in('KEY','SECRET','PASSKEY'):new[k]=new[k] or old.get(k,'')
+            if not all(new[k] for k in('KEY','SECRET','PASSKEY','SHORTCODE')) or not re.fullmatch(r'\d{4,10}',new['SHORTCODE']) or new['TILL'] and not re.fullmatch(r'\d{4,10}',new['TILL']) or new['ENV'] not in('','sandbox'):return s.say('Fill in the number, key, secret and passkey. The numbers have digits only.',to,True)
+        run('update buildings set mpesa=? where id=?',json.dumps(new) if new else None,b['id']);e=eng(b['id'])
+        with e['LOCK']:mp_apply(e)
+        note(u,('Switched M-Pesa prompts on for ' if new else 'Switched M-Pesa prompts off for ')+b['name'])
+        if not new:return s.say('M-Pesa prompts are off for this building.',to)
+        e['mp_hello']();ok=e['MP_STATE']['ok'];s.say('Safaricom accepted the keys. Test it with a small payment.' if ok else 'Saved, but Safaricom did not accept the keys: '+str(e['MP_STATE']['msg'])[:160],to,not ok)
+    def save_member(s,u,p,f,F):
+        o=s.member(u,p[6:]) if p!='/team/new' else None
+        if p!='/team/new' and not o:return s.none()
+        role=o['role'] if o else f.get('role');ag=one('select kind from clients where id=?',u['client'])['kind']=='agent';ph=msisdn(f.get('phone'));mine={b['id']:b for b in V.buildings(u)};B=[x for x in F.get('b',[]) if x in mine];f2={**f,'b':B}
+        bad=lambda m:s.send(V.team_form(u,o,(m,True),f2))
+        if role not in('caretaker',)+(('owner',) if ag else ()):return s.none()
+        if not f.get('name') or not ph:return bad('Enter a name and a phone number like 0712 345 678.')
+        ph='0'+ph[3:]
+        if one('select 1 from users where client=? and phone=? and role=? and id!=?',u['client'],ph,role,o['id'] if o else ''):return bad('Someone in your team already has that phone number.')
+        if role=='owner':
+            for x in B:
+                if mine[x]['owner'] and mine[x]['owner']!=(o or {}).get('id'):return bad(mine[x]['name']+' already has another owner. Change it in the building’s settings.')
+            if o and one('select 1 from settle where owner=?',o['id']) and any(b['owner']==o['id'] and b['id'] not in B for b in mine.values()):return bad('Money has been recorded with this owner, so their building cannot be taken away here.')
+        uid=o['id'] if o else new_id();T={}
+        if role=='owner':T={x:terms(x)[-1] for x in B if mine[x]['owner']!=uid and terms(x)}
+        with tx():
+            if o:run('update users set name=?,phone=?,rights=? where id=?',f['name'][:80],ph,json.dumps({k:int(k in F.get('r',[])) for k,_,_ in RIGHTS[role]}),uid)
+            else:run('insert into users(id,client,role,name,phone,rights,created) values(?,?,?,?,?,?,?)',uid,u['client'],role,f['name'][:80],ph,'{}',now().isoformat())
+            if role=='owner':
+                [run('update buildings set owner=null where owner=? and id=?',uid,x) for x in mine]
+                for x in B:run('update buildings set owner=? where id=? and client=?',uid,x,u['client'])
+            else:
+                run('delete from keeps where user=?',uid)
+                for x in B:run('insert into keeps values(?,?)',uid,x)
+        note(u,('Changed the login of ' if o else 'Added a login for ')+f['name'][:80])
+        if o:return s.say('Saved.','/team/'+uid)
+        pin=temp_pin(ph);set_secret(uid,pin,1);n=one('select * from users where id=?',uid);warn='<div class="c">Set the commission for '+', '.join('<a href="/building/%s">%s</a>'%(x,E(mine[x]['name'])) for x in B if x in T)+'.</div>' if any(T[x]['pct']==0 for x in T) else ''
+        s.send(V.team_page(u,('The login is ready. Send it now: the PIN is shown once.',False),'<div style="height:14px"></div>'+V.secret_card(n['name'],ph,pin,'PIN',V.WHO[role].lower())+warn))
+    # ---- owner ----
+    def post_owner(s,u,p,f,F):
+        if p=='/code' and can(u,'money'):return s.answer_code(u,f)
+        if p=='/ask' and can(u,'approve'):
+            x,b=s.ask_of(u,f);to=f.get('to');n=f.get('note','')[:200]
+            if not x or to not in('approved','declined','holder'):return s.none()
+            if to=='holder' and not n:return s.say('Type your question first, then tap Ask.','/',True)
+            if not run("update asks set status=?,note=?,answered=? where id=? and status='owner'",to,u['name']+': '+n if n else '',now().isoformat(),x['id']):return s.say('That was already answered.','/',True)
+            note(u,{'approved':'Approved ','declined':'Declined ','holder':'Asked about '}[to]+x['what']);return s.say('Your agent sees your answer.','/')
+        s.none()
+    # ---- caretaker ----
+    def take_photo(s,b,x):
+        m=re.fullmatch(r'data:image/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)',x or '')
+        if not m:return ''
+        d=base64.b64decode(m[1])
+        if len(d)>4_000_000 or not(d[:3]==b'\xff\xd8\xff' or d[:4]==b'\x89PNG' or d[8:12]==b'WEBP'):return ''
+        i=secrets.token_hex(16)
+        with open(eng(b['id'])['DATA']+'/files/'+i,'wb') as h:h.write(d)
+        return i
+    def post_caretaker(s,u,p,f,F):
+        if p=='/report' and can(u,'fix'):return s.report(u,f)
+        b=V.building(u,f.get('b',''))
+        if not b:return s.none()
+        e=eng(b['id'])
+        if p=='/read' and can(u,'read'):
+            ph={k:s.take_photo(b,f.get(k+'p')) for k in('w','e')};r=save_reading(e,f.get('uid',''),cur(),f.get('w'),f.get('e'),u['name'],ph,f.get('sure')=='1');sk=f.get('skip','') if re.fullmatch(r'[\w,~.\-]{0,2000}',f.get('skip','')) else ''
+            if r:
+                for x in ph.values():
+                    if x:os.remove(e['DATA']+'/files/'+x)
+                return s.send(V.care_home(u,(r[5:] if r[:5]=='sure:' else r,True),{'skip':sk},{'uid':f.get('uid'),'w':f.get('w'),'e':f.get('e'),'ask':r[:5]=='sure:'}))
+            note(u,'Read the meters of %s %s'%(b['name'],e['DB']['units'][f['uid']].get('label')));return s.say('Saved.','/?skip='+sk if sk else '/')
+        if p=='/fix' and can(u,'fix') and f.get('to') in('progress','fixed'):
+            with e['LOCK']:
+                r=e['DB']['requests'].get(f.get('id',''))
+                if not r or e['rkind'](r)!='repair' or r.get('status') not in('open','progress'):r=None
+                else:r['status']=f['to'];r.setdefault('updates',[]).append({'at':now().isoformat(timespec='seconds'),'status':f['to'],'note':''});e['log']('Repair '+('fixed' if f['to']=='fixed' else 'started')+' by '+u['name'],r.get('cat') or '',r.get('tenantId') or '');e['commit']()
+            if not r:return s.say('That repair was already changed.','/repairs',True)
+            return s.say('Saved. The tenant sees it in their app.','/repairs')
+        if p=='/cash' and can(u,'cash'):
+            a=amount(f.get('amount'),10_000_000);tid=f.get('tid','')
+            if not a:return s.say('Enter whole shillings.','/houses',True)
+            if tid not in[h['tid'] for h in houses(e)]:return s.none()
+            with e['LOCK']:twice=any(x.get('tenantId')==tid and x.get('method')=='Cash' and num(x.get('amount'))==a and time.time()*1000-num(x.get('created'))<120000 for x in e['DB']['payments'].values())
+            if twice:return s.say('That payment was just saved.','/houses',True)
+            add_payment(e,tid,a,str(today()),'Cash','',u['name'],'Cash received by '+u['name']);note(u,'Took %s in cash at %s'%(kes(a),b['name']));return s.say('Saved: '+kes(a)+' in cash.','/houses')
+        s.none()
+    def report(s,u,f):
+        bid,_,uid=f.get('w','').partition(':');b=V.building(u,bid);cost=amount(f['cost'],50_000_000) if f.get('cost') else 0;txt=f.get('text','')[:600]
+        if not b:return s.none()
+        if not txt or cost is None or f.get('cat') not in[n for n,_ in BASE['CATS']]:return s.send(V.care_report(u,('Say what is wrong. The money needed is in whole shillings.',True),f))
+        e=eng(bid);h=next((x for x in houses(e) if x['uid']==uid),None);at=now().isoformat(timespec='seconds')
+        if uid and not h:return s.none()
+        if h and h['tid']:
+            pid=s.take_photo(b,f.get('ph'))
+            with e['LOCK']:e['DB']['requests']['q'+new_id()]={'tenantId':h['tid'],'unitId':uid,'kind':'repair','source':'landlord','cat':f['cat'],'text':txt,'photo':pid,'status':'open','date':str(today()),'created':at,'ts':time.time(),'updates':[{'at':at,'status':'open','note':'Reported by '+u['name']}]};e['commit']()
+        if cost or not(h and h['tid']):run('insert into asks(id,building,what,amount,status,by,created) values(?,?,?,?,?,?,?)',new_id(),bid,('House %s: '%h['label'] if h else '')+txt[:100],cost,'holder',u['name'],now().isoformat())
+        note(u,'Reported a problem at '+b['name']);s.say('Sent to the office.','/repairs')
+# ---- work in the background ----
+def loop():
+    n=0
+    while True:
+        try:
+            if n%1800==0:make_bills();daily_copy()
+        except Exception as x:print('Bills or copies failed:',x,flush=True)
+        for e in list(ENG.values()):   # payments that Safaricom has not answered yet
+            try:
+                if not e['STK']:continue
+                with e['LOCK']:
+                    for x in e['STK'].values():
+                        if x.get('st')=='sending' and time.time()-x['ts']>120:x.update(st='error',msg='No reply from Safaricom',unsure=True)
+                    due=[k for k,x in e['STK'].items() if x.get('cid') and x.get('next',0)<=time.time() and (x.get('st')=='sent' or x.get('st')=='unknown' and time.time()-x['ts']<DAY)]
+                for k in due:e['mp_check'](k)
+            except Exception as x:print('M-Pesa check failed:',x,flush=True)
+        n+=2;time.sleep(2)
+def first_admin():
+    ph=msisdn(os.environ.get('BOMALY_ADMIN_PHONE'));pw=os.environ.get('BOMALY_ADMIN_PASSWORD','');a=one("select * from users where role='admin'")
+    if not a and not(ph and pw):raise SystemExit('No admin yet. Add BOMALY_ADMIN_PHONE (your number) and BOMALY_ADMIN_PASSWORD (10 characters or more), then restart.')
+    if pw and len(pw)<10:raise SystemExit('BOMALY_ADMIN_PASSWORD needs 10 characters or more.')
+    if not a:uid=new_id();run("insert into users(id,role,name,phone,created) values(?,'admin',?,?,?)",uid,os.environ.get('BOMALY_ADMIN_NAME') or 'Admin','0'+ph[3:],now().isoformat());set_secret(uid,pw,0);set_setting('admin_env',key(pw+uid));print('Admin login made from the settings.',flush=True);return
+    if ph and '0'+ph[3:]!=a['phone']:run('update users set phone=? where id=?','0'+ph[3:],a['id'])
+    if os.environ.get('BOMALY_ADMIN_NAME') and os.environ['BOMALY_ADMIN_NAME']!=a['name']:run('update users set name=? where id=?',os.environ['BOMALY_ADMIN_NAME'],a['id'])
+    if pw and setting('admin_env')!=key(pw+a['id']):   # changed in the deployment: that one counts from now on
+        set_secret(a['id'],pw,0);set_setting('admin_env',key(pw+a['id']));run("delete from sessions where who=?",a['id']);print('Admin password set from the settings.',flush=True)
+if __name__=='__main__':
+    first_admin();os.environ.pop('BOMALY_ADMIN_PASSWORD',None)
+    for b in rows('select id,name from buildings'):
+        try:eng(b['id'])
+        except Exception as x:print('BUILDING NOT OPENED: %s (%s). %s'%(b['name'],b['id'],x),flush=True)
+    for n in os.listdir(DATA+'/backup'):
+        if n.startswith('full-'):os.remove(DATA+'/backup/'+n)
+    threading.Thread(target=loop,daemon=True).start()
+    def bye(sig,frm):
+        def go():
+            for e in ENG.values():e['LOCK'].acquire()   # let a save in progress finish
+            DBL.acquire();os._exit(0)
+        threading.Thread(target=go,daemon=True).start()
+    try:signal.signal(signal.SIGTERM,bye)
+    except(ValueError,OSError):pass
+    print('Bomaly: records in %s, %d buildings, port %d.%s'%(DATA,len(ENG),PORT,'' if URL else ' Set BOMALY_URL to your address, so links in messages use it.'),flush=True)
+    class Srv(ThreadingHTTPServer):daemon_threads=True;request_queue_size=64
+    Srv((HOST,PORT),B).serve_forever()

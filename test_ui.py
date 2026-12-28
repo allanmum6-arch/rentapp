@@ -1,0 +1,53 @@
+"""Bomaly in a real browser: every page on phone and laptop, forms, and the full records of one building. Run: python3 test_ui.py [folder for pictures]"""
+import test_bomaly as T,sys,os,datetime
+from playwright.sync_api import sync_playwright
+OUT=sys.argv[1] if len(sys.argv)>1 else '/tmp/bmshots';os.makedirs(OUT,exist_ok=True);check=T.check
+S=T.Srv(9480);W=T.seed(S);SUN,BAR,KIL,ZUR=(W.B[k] for k in('Sunrise','Baraka','Kilima','Zuri Flats'))
+# fuller buildings, so pages look the way they will
+P=[('Asha Noor',1),('Brian Oduor',1),('Carol Chebet',0),('David Maina',1),('Esther Wairimu',1),('Felix Barasa',0),('Gladys Moraa',1),('Hassan Ali',1),('Irene Atieno',1),('James Kariuki',0),('Kevin Mutua',1),('Lilian Akinyi',1)]
+for i,(n,pd) in enumerate(P):
+    W.a.api(SUN,'db/units/h%d'%i,{'label':'B%d'%(i+1),'rent':6500,'wStart':0,'eStart':0});W.a.api(SUN,'db/tenants/m%d'%i,{'name':n,'phone':'07020000%02d'%i,'unitId':'h%d'%i,'rent':6500,'moveIn':'2026-12-01'})
+    if pd:W.a.api(SUN,'db/payments/q%d'%i,{'tenantId':'m%d'%i,'amount':6500,'date':'2026-12-0%d'%(i%8+1),'method':'M-Pesa','rno':0})
+W.a.api(BAR,'db/payments/p1',{'tenantId':'tu1','amount':8000,'date':'2026-12-05','method':'Bank','rno':0});W.a.api(SUN,'db/expenses/x',{'cat':'Plumber','amount':1500,'date':'2026-12-07','note':'Leak in A1'})
+W.m.post('/report',w=SUN+':u1',cat='Other',text='Kitchen sink is blocked',cost='1500');W.m.post('/report',w=KIL+':',cat='Other',text='Water pump stopped',cost='18000');W.a.post('/ask/new',b=SUN,what='Paint the gate',amount='4200')
+W.ann.t('/t/code',{'code':'RCV1234567','amount':'5000','date':'2026-12-09'})
+bigs=[W.admin.post('/client/new',kind=k,name=n,person=n+' Person',phone=p,fm='2026-12') for k,n,p in(('agent','Nyumba Bora Agencies Limited','0722000005'),('landlord','Mama Tabitha','0722000006'))]
+errs=[];pw=sync_playwright().start();br=pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']);U='http://127.0.0.1:9480'
+def ctx(c=None,w=390,h=844,dark=False):
+    x=br.new_context(viewport={'width':w,'height':h},timezone_id='Africa/Nairobi',color_scheme='dark' if dark else 'light')
+    if c:x.add_cookies([{'name':k,'value':v,'url':U} for k,v in c.ck.items()])
+    g=x.new_page();g.on('pageerror',lambda e:errs.append(str(e)));g.on('dialog',lambda d:d.accept());g.clock.install(time=datetime.datetime.fromisoformat('2026-12-10T10:00:00+03:00'));return g
+PG={'admin':(W.admin,['/','/client/new','/client/'+W.prime,'/payments','/price','/log','/more']),'agent':(W.a,['/','/money','/repairs','/team','/more','/statement?owner='+W.grace,'/building/new','/team/new','/ask/new','/team/'+W.grace,'/building/'+SUN,'/log']),'owner':(W.g,['/','/statement','/more']),'care':(W.m,['/','/houses','/repairs','/report','/more']),'tenant':(W.ann,['/','/pay','/requests']),'login':(None,['/'])}
+WIDE="(()=>{const b=[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>innerWidth+1&&!e.closest('.sc,.chips,.street,nav')});return [document.documentElement.scrollWidth-innerWidth,b.slice(0,3).map(e=>e.outerHTML.slice(0,90))]})()"
+for who,(c,L) in PG.items():
+    for w,h in((360,740),(1280,800)):
+        g=ctx(c,w,h)
+        for p in L:
+            r=g.goto(U+p);o=g.evaluate(WIDE);n=p.strip('/').split('?')[0].split('/')[0] or 'home';n+='1' if p.count('/')>1 and 'new' not in p else 'new' if 'new' in p else ''
+            check('%s %s fits at %d'%(who,p[:12],w),r.status==200 and o[0]<=0 and not o[1],(r.status,o))
+            nl=g.evaluate("[...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(e=>!e.labels.length&&!e.getAttribute('aria-label')).map(e=>e.name)");check('  labels',not nl,nl) if nl else None
+            g.screenshot(path='%s/%s-%s-%d.png'%(OUT,who,n,w),full_page=True)
+        g.context.close()
+# log in by hand, the way people will
+g=ctx();g.goto(U+'/');g.fill('#ph','0722 000 001');g.fill('#pw','prime-pass-1');g.click('button');g.wait_for_selector('.hero');check('agent logs in through the page','John' in g.inner_text('h1'),g.inner_text('body')[:200])
+g.click('a.pic >> nth=2');g.wait_for_selector('#nav',timeout=9000);g.clock.run_for(2500);g.wait_for_timeout(900);b=g.inner_text('body');check('the building opens in the full app',"/b/%s/admin"%SUN in g.url and 'Ann' in b or 'Sunrise' in b,b[:400]);g.screenshot(path=OUT+'/records-home-390.png')
+bad=[];g.on('response',lambda r:bad.append((r.status,r.url)) if r.status>=400 else None)
+for v in('people','month','money','requests','more'):
+    g.evaluate("v=>{location.hash=v}",v);g.clock.run_for(1500);g.wait_for_timeout(300);g.screenshot(path=OUT+'/records-%s-390.png'%v)
+hr=g.evaluate("[...document.querySelectorAll('a[href]')].map(a=>a.getAttribute('href')).filter(h=>h.startsWith('/'))");check('links stay inside the building',all(h.startswith('/b/'+SUN) or h=='/' for h in hr) and len(hr)>1,hr)
+for p in('/admin/pins','/admin/log','/admin/statement/tu1'):
+    r=g.goto(U+'/b/'+SUN+p);check('opens '+p,r.status==200,r.status)
+    hr=g.evaluate("[...document.querySelectorAll('a[href],form')].map(a=>a.getAttribute('href')||a.getAttribute('action')).filter(h=>h&&h.startsWith('/'))");check('  its links too',all(h.startswith('/b/'+SUN) or h=='/' for h in hr),hr)
+g.goto(U+'/b/'+SUN+'/admin/pins');msg=g.evaluate("decodeURIComponent([...document.querySelectorAll('a')].find(a=>a.href.includes('wa.me')).href)");check('the PIN message carries the Bomaly address',U in msg and 'Wi-Fi' not in msg,msg)
+ob=[f for f in g.query_selector_all('form') if 'reset' in f.get_attribute('action')];ob[0].query_selector('button').click();g.wait_for_load_state();check('New PIN works from that page','/admin/pins' in g.url,g.url)
+g.goto(U+'/');g.click('a.pic >> nth=2');g.wait_for_selector('#nav');g.clock.run_for(2500);g.wait_for_timeout(500);g.click('#bmback');g.wait_for_selector('.tabs');check('and back to Bomaly',g.url==U+'/',g.url)
+# caretaker reads a meter in the browser with a photo
+g=ctx(W.m);g.goto(U+'/');open('/tmp/m.png','wb').write(open(T.SRC+'/icon-192.png','rb').read());g.fill('#w','14');g.fill('#e','130');g.set_input_files('input[type=file] >> nth=0','/tmp/m.png');g.wait_for_function("document.getElementById('wp').value.length>100");g.click('text=Save, next house');g.wait_for_selector('.msg');check('caretaker saves a reading with a photo','Saved' in g.inner_text('.msg') and S.db(KIL)['readings']['u1_2026-12']['wPhoto'],g.inner_text('body')[:300])
+# owner approves
+g=ctx(W.g);g.goto(U+'/');g.click('button:has-text("Approve")');g.wait_for_selector('.msg');check('owner approves in the browser','sees your answer' in g.inner_text('.msg'))
+# tenant sends a code
+g=ctx(W.eve);g.goto(U+'/pay');g.fill('#cd_a','7000');g.fill('#cd_c','SKL9876543');g.click('text=Send the code');g.wait_for_timeout(800);check('tenant sends a code in the browser',S.sql("select status from codes where code='SKL9876543'"),g.inner_text('body')[:300]);g.clock.run_for(3000);g.wait_for_timeout(600);g.screenshot(path=OUT+'/tenant-code-390.png',full_page=True)
+g=ctx(W.z);g.goto(U+'/money');g.click('button:text-is("Confirm")');g.wait_for_selector('.msg');check('landlord confirms it','Added' in g.inner_text('.msg') and any(p.get('ref')=='SKL9876543' for p in S.db(ZUR)['payments'].values()))
+g=ctx(W.a,dark=True);g.goto(U+'/');g.screenshot(path=OUT+'/agent-dark-390.png',full_page=True)
+check('no script errors',not errs,errs[:4]);check('nothing missing',not bad,bad[:6]);br.close();pw.stop()
+import re as _r;L=_r.findall(r'Error on.*',S.text());check('no page failed',not L,L);rss=int([l for l in open('/proc/%d/status'%S.p.pid) if 'VmRSS' in l][0].split()[1])//1024;print('memory',rss,'MB');S.stop();print('ALL PASS' if T.ok else T.FAILS)
