@@ -24,6 +24,8 @@ Everybody logs in on the same page with a phone number and a PIN or password. A 
   4. *Pochi, personal number, bank or SACCO:* paste the messages under *Money*, or share them from the phone's SMS app to Bomaly (Add to Home screen first). Tenants can paste their own message on the Pay page.
 - **Never guessed:** a payment that does not clearly belong to one house waits under *Payments to match*. The answer is remembered for that payer. *Wrong house?* takes a payment off again.
 - **To switch it on for a Paybill or till:** set `BOMALY_URL` to the final https address, then Building, *Settings*, put in the keys, and *Switch it on*. Safaricom keeps the address, and changing it later needs approval on their portal. Keys are kept with the records, never in this repository, and are not shown again.
+- **Pay link:** on the Pay page a tenant taps *Let someone pay for me* and gets a link for one person, for example a parent. It needs no login, only pays in for that house, and shows what is owed only if the tenant allows it. The tenant can stop it; all of them stop at move-out. At most 4 pop-ups per link, and 3 per phone number, in 15 minutes.
+- **QR code at the gate:** Building, *Settings*, switch it on and print the poster. The payer types the house number, sees part of the name, and pays. The amount owed is never shown.
 - **A client who has not paid** can be made read-only. Their tenants go on using the app.
 
 ## Homedroid settings (S21)
@@ -54,6 +56,10 @@ Everybody logs in on the same page with a phone number and a PIN or password. A 
 
 *More*, *Download the backup* gives one file with everything. It has no password, so keep it private. Take one every week while Bomaly runs on a phone. To move: unzip it into the new server's `BOMALY_DATA` folder, start Bomaly there with the same settings, and point the hostname to the new server.
 
+## Moving a building from the single rent app
+
+Rent app: *More*, *Backup*, download. Bomaly: add the building, open it, *More*, *Restore from backup*, choose the file. Tenants keep their phone number and PIN. Stop the old app afterwards, so nothing is recorded in two places.
+
 ## Tests
 
-`python3 test_bomaly.py` (separation of clients, money, bills, logins), `python3 test_pay.py` (payments against a pretend Safaricom) and `python3 test_ui.py` (needs Playwright and Chrome).
+`python3 test_bomaly.py` (separation of clients, money, bills, logins), `python3 test_pay.py` (payments against a pretend Safaricom), `python3 test_link.py` (pay links and the gate) and `python3 test_ui.py` (needs Playwright and Chrome).
