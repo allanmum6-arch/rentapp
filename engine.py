@@ -354,7 +354,7 @@ def apage(title,body,tab):
     """A landlord page made by the server, with the same header and menu as the app."""
     h=open(ROOT+'/app.html',encoding='utf-8').read();css=re.search(r'<style>.*?</style>',h,re.S)[0];nav=re.search(r'<nav id="nav">.*?</nav>',h,re.S)[0].replace('href="#','href="/admin#').replace('data-v="'+tab+'"','data-v="'+tab+'" class="on" aria-current="page"').replace('class="on" aria-current="page" class="wonly"','class="on wonly"')
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>'+E(title)+'</title>'+css
-        +'<style>.pg h2{font-size:22px;text-transform:none;letter-spacing:-.01em;color:var(--ink);margin:2px 2px 6px;font-weight:700}.pg h3{font-size:15px;margin:20px 2px 8px}.pg table{font-size:14px;background:var(--card);border-radius:var(--r);overflow:hidden}.pg td,.pg th{padding:11px 10px;overflow-wrap:anywhere}.pg tr:last-child td{border-bottom:0}.pg td .btn{min-height:44px;white-space:nowrap}.pg td form{margin:0}.pin td:first-child{overflow-wrap:normal}.pin td:has(.btn),.pin td b{white-space:nowrap}.pg td:has(.btn){padding-left:4px;padding-right:6px;width:1%}.pg .back{display:inline-flex;align-items:center;min-height:44px;font-weight:600;text-decoration:none}</style></head>'
+        +'<style>.pg h2{font-size:22px;text-transform:none;letter-spacing:-.01em;color:var(--ink);margin:2px 2px 6px;font-weight:700}.pg h3{font-size:15px;margin:20px 2px 8px}.pg table{font-size:14px;background:var(--card);border-radius:var(--r);overflow:hidden}.pg td,.pg th{padding:11px 10px;overflow-wrap:anywhere}.pg tr:last-child td{border-bottom:0}.pg td .btn{min-height:44px;white-space:nowrap}.pg td form{margin:0}.pin td:first-child{overflow-wrap:normal}.pin td:has(.btn),.pin td b{white-space:nowrap}.pg td:has(.btn){padding-left:4px;padding-right:6px;width:1%}@media(max-width:699px){table.pin,.pin tbody{display:block}.pin tr{display:grid;grid-template-columns:1fr auto auto;gap:6px 8px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)}.pin tr:last-child{border-bottom:0}.pg .pin td{padding:0;border:0;width:auto}.pin td:first-child{grid-column:1/-1;font-weight:600;overflow-wrap:anywhere}}.pg .back{display:inline-flex;align-items:center;min-height:44px;font-weight:600;text-decoration:none}</style></head>'
         '<body><header><div><h1 id="bizName">'+E(ST().get('name') or 'Rent Collection')+'</h1><div class="sub">'+E(now().strftime('%A, ')+dl(str(today())))+'</div></div></header><main id="main" class="pg"><a class="back" href="/admin#'+tab+'">‹ Back</a><h2>'+E(title)+'</h2>'+body+'</main>'+nav+'</body></html>')
 def weak_pin(p,phone=''):
     """Too short or easy to guess: 111111, 123456, 121212, 123123, 111222, or part of their phone number."""
@@ -532,7 +532,7 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--mute);margin:10
 .rq{display:block}.rq .kv{font-size:13.5px}.reply{margin-top:8px;padding:9px 11px;border-radius:12px;background:var(--soft);font-size:13.5px}
 .dmg{margin-top:10px;padding:12px;border-radius:14px;border:1.5px dashed var(--line)}
 .photos{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.photos img{width:84px;height:84px;object-fit:cover;border-radius:10px;display:block}
-.slip.wide{max-width:640px}.st{width:100%;border-collapse:collapse;font-size:12px}.st th,.st td{padding:5px 3px;border-bottom:1px dashed #999;text-align:left;vertical-align:top}.st td:first-child{white-space:nowrap}.st .n{text-align:right;white-space:nowrap}
+.slip.wide{max-width:640px}.st{width:100%;border-collapse:collapse;font-size:12px}.st th,.st td{padding:5px 3px;border-bottom:1px dashed #999;text-align:left;vertical-align:top}.st td:nth-child(2){overflow-wrap:anywhere}@media(max-width:340px){.st{font-size:10.5px}.st th,.st td{padding:5px 1px}}.st td:first-child{white-space:nowrap}.st .n{text-align:right;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.ring.ok path{stroke-dashoffset:0}}
 .t-home .hero{background:#0d3526;color:#fff;border:0;box-shadow:none}.t-home .hero .sub{color:#b9d3c6}.t-home .hero .big{font:700 44px/1.05 Bricolage,Onest,sans-serif;letter-spacing:-.03em}
 .t-home .hero .bar{background:#24543f}.t-home .hero .bar i{background:#ffd25e}.t-home .hero .late{background:#24543f;color:#ffd25e}.t-home .hero .btn.full{min-height:52px;font-size:16px;background:#ffd25e;color:#10211a}.t-home .hero .art svg{display:block}
@@ -787,7 +787,7 @@ def t_bill(tid,m):
     t=DB['tenants'][tid];s=ST();b=bill(tid,m);unit=unit_label(t);lab,cls=status(b)
     stamp={'Paid':'PAID','In credit':'PAID','Partly paid':'PART PAID','Not paid':'UNPAID'}[lab]
     x='<div class="slip">'+slip_head('RENT BILL — '+ml(m).upper(),'No.','INV-'+m.replace('-','')+'-'+re.sub(r'[^A-Za-z0-9]','',unit).upper(),'Due by',dl(due_date(t,m)))
-    x+='<div class="lr" style="align-items:center"><div><div class="b">To: '+E(t.get('name'))+'</div><div>Unit: '+E(unit)+'</div></div><span class="stamp '+cls+'">'+stamp+'</span></div><hr>'
+    x+='<div class="lr" style="align-items:center"><div><div class="b">To: '+E(t.get('name'))+'</div><div>House: '+E(unit)+'</div></div><span class="stamp '+cls+'">'+stamp+'</span></div><hr>'
     x+='<div class="lr"><span>Balance b/f</span><span>'+m2(b['bf'])+'</span></div>'
     for r in b['items']:
         name,detail,_,_=describe(r);x+='<div class="lr"><span>'+E(name)+'</span><span>'+m2(r['dr'])+'</span></div>'+('<div class="sm">&nbsp;&nbsp;'+E(detail)+'</div>' if detail else '')
@@ -807,7 +807,7 @@ def t_receipt(tid,pid):
     fw=p.get('forWhat') or 'Rent'
     if 'rent' in fw.lower():fw+=' — '+ml(p.get('date','')[:7]) if re.match(r'\d{4}-\d{2}',p.get('date','')) else ''
     x='<div class="slip">'+slip_head('CASH RECEIPT' if p.get('method')=='Cash' else 'OFFICIAL RECEIPT','No.',rno(p),'Date',dl(p.get('date')))
-    x+='<div class="lr" style="align-items:center"><div><div class="b">Tenant: '+E(t.get('name'))+'</div><div>Unit: '+E(unit_label(t))+'</div></div><span class="stamp ok">PAID</span></div><hr>'
+    x+='<div class="lr" style="align-items:center"><div><div class="b">Tenant: '+E(t.get('name'))+'</div><div>House: '+E(unit_label(t))+'</div></div><span class="stamp ok">PAID</span></div><hr>'
     x+='<div class="lr"><span>'+E(fw)+'</span><span>'+m2(amt)+'</span></div><hr class="d">'
     x+='<div class="lr b xl"><span>PAID</span><span>KES '+m2(amt)+'</span></div><div class="sm" style="font-style:italic;margin-top:4px">'+E(amt_words(amt))+'</div><hr>'
     x+='<div class="lr"><span>Paid by</span><span>'+E(p.get('method'))+'</span></div>'
@@ -1234,7 +1234,7 @@ def statement_html(tid,frm,to):
     t=DB['tenants'][tid];L=ledger(tid)
     rows=[r for r in L if frm<=r['date'][:7]<=to];bal=sum(r['dr']-r['cr'] for r in L if r['date'][:7]<frm);opening=bal;tdr=tcr=0
     x='<div class="slip wide">'+slip_head('ACCOUNT STATEMENT','Period',ml(frm)+('' if frm==to else ' – '+ml(to)),'Printed',dl(str(today())))
-    x+='<div class="b">Tenant: '+E(t.get('name'))+'</div><div>Unit: '+E(unit_label(t))+'</div><hr>'
+    x+='<div class="b">Tenant: '+E(t.get('name'))+'</div><div>House: '+E(unit_label(t))+'</div><hr>'
     x+='<table class="st"><thead><tr><th>Date</th><th>Details</th><th class="n">Charged</th><th class="n">Paid</th><th class="n">Balance</th></tr></thead><tbody>'
     x+='<tr><td>'+dshort(frm+'-01')+'</td><td>Balance brought forward</td><td></td><td></td><td class="n">'+m2(opening)+'</td></tr>'
     for r in rows:
@@ -2139,6 +2139,9 @@ class H(BaseHTTPRequestHandler):
                 if i in DB['tenants']:PINS.pop(i,None);FAIL.pop('pin:'+i,None);unlock(DB['tenants'][i].get('phone'));LOGINS.pop(i,None);save('logins.json',LOGINS);end_sessions(i);log('New PIN made',DB['tenants'][i].get('name') or '',i)
                 return s.go('/admin/pins')
             if s.headers.get('X-App')!='1':return s.js({},403)
+            if method!='DELETE' and p.startswith(('/api/batch','/api/db/')):
+                try:json.loads(raw)
+                except ValueError:return s.js({'error':'Nothing was saved. Try again.'},400)
             if p=='/api/restore' and method=='POST':
                 try:n=restore_zip(raw)
                 except ValueError as x:return s.js({'error':'This backup cannot be used: %s. Nothing was changed.'%x},400)

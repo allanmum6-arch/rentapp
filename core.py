@@ -19,7 +19,7 @@ def clean_url(x):
     return (m[1].lower() if m[1] else 'http' if LAN.match(m[2]) else 'https')+'://'+m[2].lower() if m else ''
 URL=clean_url(os.environ.get('BOMALY_URL'))
 def public_url():
-    """Bomaly's own address: typed in by the admin under More, or else BOMALY_URL."""
+    """Bomaly's own address: typed in by the admin under Settings, or else BOMALY_URL."""
     return setting('address') or URL
 def on_lan(u):return bool(LAN.match(re.sub(r'^https?://','',u or '')))
 HERE=threading.local()   # the address of the request being answered, used in links when BOMALY_URL is not set
@@ -44,7 +44,7 @@ def cur():return today().strftime('%Y-%m')
 src=open(ROOT+'/engine.py',encoding='utf-8').read()
 for a,b in ((' (on our Wi-Fi)',''),('Are you on the house Wi-Fi?','Check your internet.'),(', even away from the house Wi-Fi',''),
     ("'Account number: '+unit_label(t)","'Account number: '+ACC(BID)+unit_label(t)"),("re.sub(r'[^A-Za-z0-9 ]','',unit_label(DB['tenants'][tid]))[:12]","(ACC(BID)+re.sub(r'[^A-Za-z0-9 ]','',unit_label(DB['tenants'][tid])))[:12]"),
-    ("Add the MPESA_ settings to the deployment to switch it on.","Switch it on in the building’s settings, on the Bomaly home page.")):
+    ("Add the MPESA_ settings to the deployment to switch it on.","Switch it on under Settings.")):
     assert a in src,a
     src=src.replace(a,b)
 CODE=compile(src,'engine.py','exec');del src
@@ -239,7 +239,8 @@ def fmt(n):return ('{:,.2f}'.format(n)).rstrip('0').rstrip('.')
 def plain(x):
     x=str(x or '').replace(',','').strip();return float(x) if re.fullmatch(r'\d{1,9}(\.\d{1,3})?',x) else None
 def save_reading(e,uid,m,w,el,who,photos={},sure=False):
-    """Returns '' when saved, or what is wrong. A house is read once; corrections are made in the full records."""
+    """Returns '' or 'ok:…' when saved, or what is wrong. A house is read once; corrections are made in the full records."""
+    first=[]
     with e['LOCK']:
         h=next((x for x in to_read(e,m) if x['uid']==uid),None)
         if not h:return 'This house has already been read. Ask for a correction in the full records.'
@@ -249,12 +250,12 @@ def save_reading(e,uid,m,w,el,who,photos={},sure=False):
             c=plain(val)
             if c is None:return 'Enter the %s reading as it shows on the meter.'%nm.lower()
             p=plain(h[k]) if has(h[k]) else None
-            if p is None:return 'This house has no earlier %s reading. Ask the office to enter the first one.'%nm.lower()
+            if p is None:p=c;first.append(nm.lower())   # the very first reading: where the counting starts, so nothing is billed yet
             used=c-p
             if used<0:return '%s: %s is lower than last month (%s). Check the meter.'%(nm,fmt(c),fmt(p))
-            old=[v for v in(e['used'](r,k) for r in DB['readings'].values() if r.get('unitId')==uid) if v is not None];avg=sum(old)/len(old) if old else 0
+            old=[v for v in(e['used'](r,k) for r in DB['readings'].values() if r.get('unitId')==uid) if v];avg=sum(old)/len(old) if old else 0
             if not sure and used>max(10,avg*3) and old:return 'sure:%s: %s units is much more than usual (%s). Check the meter. If it is right, save again.'%(nm,fmt(used),fmt(avg))
-            rate=num(S.get(rk));doc.update({k+'Prev':h[k],k+'Cur':fmt(c).replace(',',''),k+'Rate':rate})
+            rate=num(S.get(rk));doc.update({k+'Prev':h[k] if has(h[k]) else fmt(c).replace(',',''),k+'Cur':fmt(c).replace(',',''),k+'Rate':rate})
             if used*rate>0:new.append((k,round(used*rate,2),'%s: %s to %s = %s units @ %s'%(nm,fmt(p),fmt(c),fmt(used),fmt(rate))))
         u=DB['units'][uid];g=(num(u['garbage']) if has(u.get('garbage')) else num(S.get('garbage'))) if h['first'] else 0;doc['gAmt']=g
         if g>0:new.append(('g',g,'Garbage collection'))
@@ -262,7 +263,7 @@ def save_reading(e,uid,m,w,el,who,photos={},sure=False):
         if not h['first'] and t['moveIn'][:7]==m:d=max(d,t['moveIn'])
         e['db_write']('readings',h['key'],doc)
         for k,a,desc in new:e['db_write']('charges',k+'_'+h['key'],{'tenantId':h['tid'],'desc':desc,'amount':a,'date':d,'auto':k,'on':str(today())})
-        e['commit']();return ''
+        e['commit']();return 'ok:First %s reading saved. Billing starts from it next month.'%' and '.join(first) if first else ''
 # ---- a tenant types the M-Pesa code when the money went where the app cannot see it ----
 def confirmer(b):
     """The one who can see the money arrive: the owner when rent goes to them and they have a login, else the account holder."""

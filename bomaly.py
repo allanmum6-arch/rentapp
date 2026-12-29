@@ -38,12 +38,12 @@ from core import *
 import views as V,pay as P,link as K
 from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs,quote,unquote,urlsplit
-DAY=86400;FAIL={};FL=threading.RLock();FLASH={};MISSED=collections.deque(maxlen=40)
-STATIC={'/onest.woff2':'font/woff2','/bricolage.woff2':'font/woff2','/jspdf-2.5.2.min.js':'text/javascript; charset=utf-8','/icon-192.png':'image/png','/icon-512.png':'image/png','/apple-touch-icon.png':'image/png','/style.css':'text/css; charset=utf-8'}
+DAY=86400;FAIL={};FL=threading.RLock();FLASH={};MISSED=collections.deque(maxlen=40);TURN=collections.defaultdict(threading.Lock)
+STATIC={'/onest.woff2':'font/woff2','/bricolage.woff2':'font/woff2','/jspdf-2.5.2.min.js':'text/javascript; charset=utf-8','/icon-192.png':'image/png','/icon-512.png':'image/png','/apple-touch-icon.png':'image/png','/style.css':'text/css; charset=utf-8','/pay.css':'text/css; charset=utf-8'}
 key=lambda x:hashlib.sha256(x.encode()).hexdigest()
 pin_print=lambda e,tid:key(json.dumps(e['PINS'].get(tid),sort_keys=True))[:16]
 TENANT=r'/(pay|bills|receipts|repairs|requests|me|statement|cameras|calendar\.ics|welcome|(bill|receipt|t/file|req|inspection|r)/[^?]*)(\?.*)?'
-STAFF={'admin':r'/(client/.*|payments|price|log|more)','holder':r'/(money|paste|repairs|ask/new|team.*|building/.*|b/.*|log|more|statement)(\?.*)?','owner':r'/(paste|statement|more|b/.*)(\?.*)?','caretaker':r'/(houses|repairs|report|more)(\?.*)?'}
+STAFF={'admin':r'/(client/.*|payments|price|log|more)','holder':r'/(money|paste|repairs|people|ask/new|team.*|building/.*|b/.*|log|more|statement)(\?.*)?','owner':r'/(paste|statement|more|b/.*)(\?.*)?','caretaker':r'/(houses|repairs|report|more)(\?.*)?'}
 def after_login(nx,kind,role=''):
     """Where to go after logging in: the page that was asked for when this login has such a page, else their own home."""
     return nx if re.fullmatch(TENANT if kind=='t' else STAFF.get(role,'(?!)'),nx or '') else '/'
@@ -111,6 +111,12 @@ class B(BASE['H']):
             for k in [k for k,v in FLASH.items() if v[2]<time.time()]:FLASH.pop(k)
             FLASH[key(s.cookie('bm'))]=(msg,bad,time.time()+60)
         s.go(to)
+    def back(s,f,to):
+        """Where a form was sent from, when it is one of our own pages."""
+        x=f.get('back','');return x if re.fullmatch(r'/(money|repairs|statement)(\?[\w=&-]*)?',x) else to
+    def twice(s,q,*a):
+        """The same thing saved less than two minutes ago: a second tap, or the form sent again."""
+        return bool(one(q+' and created>?',*a,(now()-datetime.timedelta(minutes=2)).isoformat()))
     def flash(s):
         with FL:f=FLASH.pop(key(s.cookie('bm')),None)
         return f[:2] if f else ''
@@ -127,6 +133,7 @@ class B(BASE['H']):
         path=rest+('?'+urlsplit(s.path).query if urlsplit(s.path).query else '');pre='/b/'+b['id'];get=s.command in('GET','HEAD')
         if rest=='/admin/logout' and get:run('delete from sessions where k=?',key(s.cookie('bm')));return s.send('',303,hdr={'Location':'/','Set-Cookie':s.setck('bm','',0)})
         if rest=='/admin/login' or not(rest=='/admin' or rest.startswith(('/admin/','/api/','/_blob/'))):return s.none()
+        if rest=='/api/extra' and get:return s.js(V.extra(u,b,s.flash() if s.query().get('first') else ''))
         if not get and readonly(u):return s.js({'error':'This account is read-only.'},403)
         if rest=='/admin/reset' and not get:   # a new PIN also ends the wait after wrong tries, which is counted here
             raw=s.body(2000);import io;s.rfile=io.BytesIO(raw);i=(parse_qs(raw.decode('utf-8','replace')).get('id') or [''])[0];s.unlock((eng(b['id'])['DB']['tenants'].get(i) or {}).get('phone'))
@@ -134,11 +141,12 @@ class B(BASE['H']):
         if hdr.get('Location','').startswith('/admin'):hdr['Location']=pre+hdr['Location']
         if hdr['Content-Type'].startswith('text/html') and isinstance(body,bytes):
             t=body.decode();t=re.sub(r'''(["'`(=])/(api|_blob|admin)(?=[/"'`#?> ])''',lambda m:m[1]+pre+'/'+m[2],t)
-            if ' id="nav"' in t:   # the app itself, Tenant PINs and History
-                t=t.replace('</style>','#bmback{display:block;padding:10px 16px;background:#0d3526;color:#ffd25e;text-decoration:none;font-weight:600}'
-                    '@media(min-width:1024px){#bmback{position:fixed;left:0;right:0;top:0;height:44px;z-index:8;padding:0 24px;display:flex;align-items:center}body{padding-top:44px}header{top:44px}header h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}nav{top:182px}}@media print{#bmback{display:none}}</style>',1).replace('<body>','<body><a id="bmback" href="/">‹ Bomaly home</a>',1)
+            if ' id="nav"' in t:   # the app itself, Tenant PINs and History: the building's name opens the list of buildings
+                tab={'/admin/pins':'/people','/admin/log':'/more'}.get(rest,'/');c=one('select name from clients where id=?',u['client'])['name']
+                m=re.search(r'<div>(<h1 id="bizName">.*?</h1>)<div class="sub"[^>]*>.*?</div></div>',t,re.S);top=V.switcher(u,b,tab,'<h1 id="bizName">'+E(b['name'])+'</h1>','<div class="sub">'+E(c if c!=b['name'] else 'Bomaly')+'</div><span id="today" hidden></span>')
+                t=t.replace(m[0],top,1).replace('</style>',V.SWCSS+'</style>',1).replace('</body>',V.SWJS+'</body>',1) if '<details class="sw"' in top else t.replace(m[0],top,1)
             if rest=='/admin':
-                t=re.sub(r'unitShort\(S\.tenants\[(d\.)?tid\]\.unitId\)',lambda m:'(window.RENT_ACC+'+m[0]+')',t).replace("payStr()||'M-Pesa')","(payStr()||'M-Pesa')+(isPaybill()?', account number '+window.RENT_ACC+unitShort(t.unitId):''))",1).replace('window.RENT_NOTE=','window.RENT_ACC='+json.dumps(P.prefix(b['id']))+';window.RENT_NOTE=',1)
+                t=re.sub(r'unitShort\(S\.tenants\[(d\.)?tid\]\.unitId\)',lambda m:'(window.RENT_ACC+'+m[0]+')',t).replace("payStr()||'M-Pesa')","(payStr()||'M-Pesa')+(isPaybill()?', account number '+window.RENT_ACC+unitShort(t.unitId):''))",1).replace('window.RENT_NOTE=','window.RENT_ACC='+json.dumps(P.prefix(b['id']))+';window.RENT_EXTRA='+json.dumps(pre+'/api/extra')+';window.RENT_NOTE=',1)
                 if readonly(u):t=t.replace('window.RENT_NOTE="";','window.RENT_NOTE="This account is read-only. You can see everything, but changes are not saved.";')
             body=t.encode()
         s.out=(code,hdr,body)
@@ -183,7 +191,7 @@ class B(BASE['H']):
         if m:
             b=V.building(u,m[1])
             return s.records(u,b,m[2]) if b and (r=='holder' or r=='owner' and can(u,'edit')) else s.none()
-        if p=='/more':return s.send(V.more_page(u,s.flash()))
+        if p=='/more':return s.send(V.more_page(u,s.flash(),q))
         f=getattr(s,'get_'+r);f(u,p,q)
     def get_admin(s,u,p,q):
         if p=='/':return s.send(V.admin_home(u,s.flash()))
@@ -195,15 +203,20 @@ class B(BASE['H']):
         m=re.fullmatch(r'/client/([0-9a-f]{12})',p);c=one('select * from clients where id=?',m[1]) if m else None
         if c:return s.send(V.client_page(u,c,s.flash()))
     def get_holder(s,u,p,q):
-        if p=='/':return s.send(V.holder_home(u,s.flash(),q))
+        if p=='/':
+            b=V.only(u)
+            if b:return s.go('/b/'+b['id']+'/admin')   # one building: its own Home is the Home
+            return s.send(V.holder_home(u,s.flash(),q))
+        if V.only(u) and p in('/people','/repairs') and not q.get('b') and not (p=='/repairs' and any(True for _ in rows("select 1 from asks where building=? and status in('holder','owner','approved')",V.only(u)['id']))):return s.go('/b/'+V.only(u)['id']+'/admin#'+V.HASH[p])
         if p=='/money':return s.send(V.money_page(u,s.flash(),q))
-        if p=='/paste':return s.send(V.paste_page(u,s.flash()))
-        if p=='/repairs':return s.send(V.holder_repairs(u,s.flash()))
-        if p=='/ask/new':return s.send(V.ask_new(u,s.flash()))
-        if p=='/team':return s.send(V.team_page(u,s.flash()))
+        if p=='/people':return s.send(V.people_page(u,s.flash()))
+        if p=='/paste':return s.send(V.paste_page(u,s.flash(),b=V.picked(u,q)))
+        if p=='/repairs':return s.send(V.holder_repairs(u,s.flash(),q))
+        if p=='/ask/new':return s.send(V.ask_new(u,s.flash(),q))
+        if p=='/team':return s.send(V.team_page(u,s.flash(),'',q))
         if p=='/team/new':return s.send(V.team_form(u,None,s.flash()))
         if p=='/building/new':return s.send(V.building_form(u,None,s.flash()))
-        if p=='/log':return s.send(V.page(u,'/more','History','',V.log_rows(rows('select * from log where client=? order by id desc limit 200',u['client']))))
+        if p=='/log':return s.send(V.page(u,'/more','History','Who changed what in your team and payments',V.log_rows(rows('select * from log where client=? order by id desc limit 200',u['client'])),back=(V.home(u,'/more'),'Settings')))
         if p=='/statement':
             o=s.member(u,q.get('owner',''),'owner')
             if o:return s.send(V.statement(u,o,s.flash(),q))
@@ -275,7 +288,7 @@ class B(BASE['H']):
         if p=='/password':return s.change_secret(S,u,f)
         if u['must']:return s.go('/password')
         if readonly(u):return s.say('This account is read-only, so nothing was changed.','/',True)
-        getattr(s,'post_'+u['role'])(u,p,f,F)
+        with TURN[u['client'] or 'admin']:getattr(s,'post_'+u['role'])(u,p,f,F)   # one form at a time for each client, so a double tap is seen as one
     def tries(s,L):
         t=time.time()
         with FL:
@@ -415,7 +428,7 @@ class B(BASE['H']):
     def takes_rent(s,u):return u['role']=='owner' and can(u,'money') and any(confirmer(b)=='owner' for b in buildings(u))
     # ---- payments that came in ----
     def match(s,u,f):
-        r=next((x for x in P.inbox(u,('open','held','done','skip'),5000) if x['id']==f.get('id')),None);back='/money' if u['role']=='holder' else '/';to=f.get('to')
+        r=next((x for x in P.inbox(u,('open','held','done','skip'),5000) if x['id']==f.get('id')),None);back=s.back(f,'/money') if u['role']=='holder' else '/';to=f.get('to')
         if not r:return s.none()
         if to=='undo' and u['role']=='holder':
             ok=P.undo(r,u['name']);note(u,'Took the payment '+r['id']+' off a house') if ok else None;return s.say('Taken off. Now choose the right house.' if ok else 'That payment was already changed.',back,not ok)
@@ -428,15 +441,16 @@ class B(BASE['H']):
         s.say('That payment was already changed.',back,True)
     def paste(s,u,f):
         L=P.read_messages(f.get('text',''))
-        if not L:return s.send(V.paste_page(u,('No payment found. Copy the whole message, starting with its code.',True),f.get('text','')))
+        if not L:return s.send(V.paste_page(u,('No payment found. Copy the whole message, starting with its code.',True),f.get('text',''),b=V.picked(u,f)))
         out=[x for x in(P.heard(u['client'],x['src'],x,owner=u['id'] if u['role']=='owner' else None) for x in L) if x]
         mine={x['id'] for x in P.inbox(u,('open','held','done','skip'),5000)};out=[x for x in out if x['id'] in mine];n=sum(x['status']=='done' for x in out);note(u,'Pasted %d M-Pesa messages'%len(L))
-        s.send(V.paste_page(u,('%d of %d recorded.'%(n,len(out)),False),'',out))
+        s.send(V.paste_page(u,('%d of %d recorded.'%(n,len(out)),False),'',out,V.picked(u,f)))
     # ---- admin ----
     def post_admin(s,u,p,f,F):
         if p=='/client/new':
             ph=msisdn(f.get('phone'));ok=f.get('kind') in('agent','landlord') and f.get('name') and f.get('person') and re.fullmatch(r'20\d\d-\d\d',f.get('fm',''))
             if not ok or not ph:return s.send(V.client_new(u,('Enter a phone number like 0712 345 678.' if ok else 'Fill in every box.',True),f))
+            if s.twice('select 1 from clients where name=? and phone=?',f['name'][:80],'0'+ph[3:]):return s.say('That client was just added. Open them and tap New password to get a login to send.','/',True)
             cid,uid=new_id(),new_id();pw=temp_password();ph='0'+ph[3:]
             with tx():run('insert into clients values(?,?,?,?,?,?,?)',cid,f['name'][:80],f['kind'],ph,'active',f['fm'],now().isoformat());run("insert into users(id,client,role,name,phone,created) values(?,?,'holder',?,?,?)",uid,cid,f['person'][:80],ph,now().isoformat())
             set_secret(uid,pw,1);note(u,'Added the client '+f['name'][:80],cid)
@@ -456,6 +470,7 @@ class B(BASE['H']):
         if do=='paid':
             a=amount(f.get('amount'),10_000_000);d=aday(f.get('date'));ref=f.get('ref','').upper()[:20]
             if not a or not d:return s.say('Enter whole shillings and a date up to today.',to,True)
+            if not ref and s.twice('select 1 from paid where client=? and amount=? and date=? and ref=? and voided is null',c['id'],a,d,ref):return s.say('That payment was just saved. Wait two minutes if there really are two.',to,True)
             with tx():
                 dup=ref and one('select 1 from paid where ref=? and voided is null',ref)
                 if not dup:run('insert into paid(client,amount,date,ref,created) values(?,?,?,?,?)',c['id'],a,d,ref,now().isoformat())
@@ -494,13 +509,14 @@ class B(BASE['H']):
                 on=int(f.get('to')=='1');run('update users set active=? where id=?',on,o['id']);run("delete from sessions where kind='u' and who=?",o['id']) if not on else None
                 note(u,('Let %s log in again' if on else 'Stopped the login of %s')%o['name']);return s.say('Saved.','/team/'+o['id'])
             pin=temp_pin(o['phone']);s.unlock(o['phone']);set_secret(o['id'],pin,1);run("delete from sessions where kind='u' and who=?",o['id']);note(u,'Made a new PIN for '+o['name'])
-            return s.send(V.team_form(u,o,'',None,'<div style="height:14px"></div>'+V.secret_card(o['name'],o['phone'],pin,'PIN',V.WHO[o['role']].lower())))
+            return s.send(V.team_form(u,o,'',None,V.secret_card(o['name'],o['phone'],pin,'PIN',V.WHO[o['role']].lower())))
         if p=='/settle':
             o=s.member(u,f.get('owner',''),'owner');a=amount(f.get('amount'));d=aday(f.get('date'))
             if not o or f.get('dir') not in('to_owner','from_owner'):return s.none()
-            if not a or not d:return s.say('Enter whole shillings and a date up to today.','/money',True)
+            if not a or not d:return s.say('Enter whole shillings and a date up to today.',s.back(f,'/money'),True)
+            if s.twice('select 1 from settle where client=? and owner=? and amount=? and dir=? and date=? and ref=? and voided is null',u['client'],o['id'],a,f['dir'],d,f.get('ref','')[:30]):return s.say('That was just saved.',s.back(f,'/money'),True)
             run('insert into settle(client,owner,amount,dir,date,ref,by,created) values(?,?,?,?,?,?,?,?)',u['client'],o['id'],a,f['dir'],d,f.get('ref','')[:30],u['name'],now().isoformat())
-            note(u,('Paid %s to %s' if f['dir']=='to_owner' else 'Received %s from %s')%(kes(a),o['name']));return s.say('Saved.','/money?m='+d[:7])
+            note(u,('Paid %s to %s' if f['dir']=='to_owner' else 'Received %s from %s')%(kes(a),o['name']));return s.say('Saved.',s.back(f,'/money?m='+d[:7]))
         if p=='/settle/void':
             x=one('select * from settle where id=? and client=? and voided is null',f.get('id'),u['client'])
             if x:run('update settle set voided=? where id=?',now().isoformat(),x['id']);note(u,'Cancelled an entry of '+kes(x['amount'])+' with an owner')
@@ -509,25 +525,26 @@ class B(BASE['H']):
         if p=='/ask/new':
             b=V.building(u,f.get('b',''));a=amount(f.get('amount'),50_000_000)
             if not b or not b['owner'] or not f.get('what') or not a:return s.send(V.ask_new(u,('Say what is needed and what it costs.',True),f))
-            run('insert into asks(id,building,what,amount,status,by,created) values(?,?,?,?,?,?,?)',new_id(),b['id'],f['what'][:120],a,'owner',u['name'],now().isoformat());note(u,'Asked the owner to approve %s for %s'%(kes(a),f['what'][:120]));return s.say('Sent to the owner.','/repairs')
+            if s.twice('select 1 from asks where building=? and what=? and amount=?',b['id'],f['what'][:120],a):return s.say('That was just sent.',s.back(f,'/repairs'),True)
+            run('insert into asks(id,building,what,amount,status,by,created) values(?,?,?,?,?,?,?)',new_id(),b['id'],f['what'][:120],a,'owner',u['name'],now().isoformat());note(u,'Asked the owner to approve %s for %s'%(kes(a),f['what'][:120]));return s.say('Sent to the owner.',s.back(f,'/repairs'))
         if p=='/ask':
             x,b=s.ask_of(u,f)
             if not x:return s.none()
             to=f.get('to')
             if x['status']=='holder' and to in('owner','approved','declined'):
                 a=amount(f.get('amount'),50_000_000) if f.get('amount') else (None if to!='declined' else 0)
-                if a is None or to=='owner' and not b['owner']:return s.say('Enter what it costs first.','/repairs',True)
-                run("update asks set status=?,amount=?,answered=? where id=? and status='holder'",to,a or x['amount'],now().isoformat(),x['id']);note(u,{'owner':'Asked the owner to approve ','approved':'Approved ','declined':'Declined '}[to]+x['what']);return s.say('Saved.','/repairs')
+                if a is None or to=='owner' and not b['owner']:return s.say('Enter what it costs first.',s.back(f,s.back(f,'/repairs')),True)
+                run("update asks set status=?,amount=?,answered=? where id=? and status='holder'",to,a or x['amount'],now().isoformat(),x['id']);note(u,{'owner':'Asked the owner to approve ','approved':'Approved ','declined':'Declined '}[to]+x['what']);return s.say('Saved.',s.back(f,'/repairs'))
             if x['status']=='approved' and to=='paid' and run("update asks set status='paid',answered=? where id=? and status='approved'",now().isoformat(),x['id']):
                 e=eng(b['id'])
                 with e['LOCK']:e['db_write']('expenses','bm'+x['id'],{'cat':'Repairs & maintenance','amount':x['amount'],'date':str(today()),'unitId':'','method':'M-Pesa','note':x['what'],'created':int(time.time()*1000)});e['commit']()
-                note(u,'Paid %s for %s'%(kes(x['amount']),x['what']));return s.say('Added to the expenses of '+b['name']+'.','/repairs')
-            return s.say('That was already answered.','/repairs',True)
+                note(u,'Paid %s for %s'%(kes(x['amount']),x['what']));return s.say('Added to the expenses of '+b['name']+'.',s.back(f,'/repairs'))
+            return s.say('That was already answered.',s.back(f,s.back(f,'/repairs')),True)
         s.none()
     def ask_of(s,u,f):
         x=one('select * from asks where id=?',f.get('id',''));b=V.building(u,x['building']) if x else None;return (x,b) if b else (None,None)
     def answer_code(s,u,f):
-        c=one('select * from codes where id=?',f.get('id',''));b=V.building(u,c['building']) if c else None;back='/money' if u['role']=='holder' else '/'
+        c=one('select * from codes where id=?',f.get('id',''));b=V.building(u,c['building']) if c else None;back=s.back(f,'/money') if u['role']=='holder' else '/'
         if not b or confirmer(b)!=u['role']:return s.none()
         ok=f.get('to')=='ok'
         if not run("update codes set status=?,by=? where id=? and status='wait'",'ok' if ok else 'no',u['name'],c['id']):return s.say('That code was already answered.',back,True)
@@ -544,6 +561,7 @@ class B(BASE['H']):
         ag=one('select kind from clients where id=?',u['client'])['kind']=='agent';bad=lambda m:s.send(V.building_form(u,b,(m,True),f))
         name=f.get('name','')[:60];own=s.member(u,f.get('owner',''),'owner') if ag and f.get('owner') else None;pct=plain(f.get('pct','')) if ag else 0;base=f.get('base','rent');payto=f.get('payto','holder') if own else 'holder'
         if not name:return bad('Give the building a name.')
+        if one('select 1 from buildings where client=? and name=? collate nocase and id!=?',u['client'],name,b['id'] if b else ''):return bad('You already have a building called '+name+'.')
         if ag and f.get('owner') and not own:return bad('Choose the owner again.')
         if own and (pct is None or pct>100):return bad('Enter the commission as a number from 0 to 100.')
         if base not in('rent','all') or payto not in('holder','owner'):return s.none()
@@ -558,7 +576,7 @@ class B(BASE['H']):
             run('delete from terms where building=? and month>=?',bid,frm);run('insert into terms values(?,?,?,?,?)',bid,frm,pct,base,payto)
         e=eng(bid)
         with e['LOCK']:
-            S=e['DB']['settings'];S.update(name=name,payName=f.get('payname','')[:40],payNo=f.get('payno','')[:40]);S.update(R)
+            S=e['DB']['settings'];S.update(name=name,**{k:f[n][:40] for n,k in(('payname','payName'),('payno','payNo')) if n in f});S.update(R)
             if not b:S.update(phone=u['phone'],landlord=u['name'],penaltyAmt=0,penaltyGrace=5)
             e['log']('Settings changed on the Bomaly page',name);e['commit']()
         note(u,('Changed the settings of ' if b else 'Added the building ')+name);s.say('Saved.' if b else 'Added. Now put in its houses and tenants.','/building/'+bid)
@@ -604,7 +622,7 @@ class B(BASE['H']):
         note(u,('Changed the login of ' if o else 'Added a login for ')+f['name'][:80])
         if o:return s.say('Saved.','/team/'+uid)
         pin=temp_pin(ph);set_secret(uid,pin,1);n=one('select * from users where id=?',uid);warn='<div class="c">Set the commission for '+', '.join('<a href="/building/%s">%s</a>'%(x,E(mine[x]['name'])) for x in B if x in T)+'.</div>' if any(T[x]['pct']==0 for x in T) else ''
-        s.send(V.team_page(u,('The login is ready. Send it now: the PIN is shown once.',False),'<div style="height:14px"></div>'+V.secret_card(n['name'],ph,pin,'PIN',V.WHO[role].lower())+warn))
+        s.send(V.team_page(u,('The login is ready. Send it now: the PIN is shown once.',False),V.secret_card(n['name'],ph,pin,'PIN',V.WHO[role].lower())+warn))
     # ---- owner ----
     def post_owner(s,u,p,f,F):
         if p=='/code' and can(u,'money'):return s.answer_code(u,f)
@@ -633,11 +651,12 @@ class B(BASE['H']):
         e=eng(b['id'])
         if p=='/read' and can(u,'read'):
             ph={k:s.take_photo(b,f.get(k+'p')) for k in('w','e')};r=save_reading(e,f.get('uid',''),cur(),f.get('w'),f.get('e'),u['name'],ph,f.get('sure')=='1');sk=f.get('skip','') if re.fullmatch(r'[\w,~.\-]{0,2000}',f.get('skip','')) else ''
-            if r:
+            ok=r[3:] if r[:3]=='ok:' else ''
+            if r and not ok:
                 for x in ph.values():
                     if x:os.remove(e['DATA']+'/files/'+x)
                 return s.send(V.care_home(u,(r[5:] if r[:5]=='sure:' else r,True),{'skip':sk},{'uid':f.get('uid'),'w':f.get('w'),'e':f.get('e'),'ask':r[:5]=='sure:'}))
-            note(u,'Read the meters of %s %s'%(b['name'],e['DB']['units'][f['uid']].get('label')));return s.say('Saved.','/?skip='+sk if sk else '/')
+            note(u,'Read the meters of %s %s'%(b['name'],e['DB']['units'][f['uid']].get('label')));return s.say(ok or 'Saved.','/?skip='+sk if sk else '/')
         if p=='/fix' and can(u,'fix') and f.get('to') in('progress','fixed'):
             with e['LOCK']:
                 r=e['DB']['requests'].get(f.get('id',''))
@@ -659,6 +678,8 @@ class B(BASE['H']):
         if not txt or cost is None or f.get('cat') not in[n for n,_ in BASE['CATS']]:return s.send(V.care_report(u,('Say what is wrong. The money needed is in whole shillings.',True),f))
         e=eng(bid);h=next((x for x in houses(e) if x['uid']==uid),None);at=now().isoformat(timespec='seconds')
         if uid and not h:return s.none()
+        with e['LOCK']:again=bool(h and h['tid']) and any(r.get('tenantId')==h['tid'] and r.get('text')==txt and r.get('source')=='landlord' and time.time()-num(r.get('ts'))<120 for r in e['DB']['requests'].values())
+        if again or s.twice('select 1 from asks where building=? and what=? and by=?',bid,('House %s: '%h['label'] if h else '')+txt[:100],u['name']):return s.say('That was just sent.','/repairs',True)
         if h and h['tid']:
             pid=s.take_photo(b,f.get('ph'))
             with e['LOCK']:e['DB']['requests']['q'+new_id()]={'tenantId':h['tid'],'unitId':uid,'kind':'repair','source':'landlord','cat':f['cat'],'text':txt,'photo':pid,'status':'open','date':str(today()),'created':at,'ts':time.time(),'updates':[{'at':at,'status':'open','note':'Reported by '+u['name']}]};e['commit']()
@@ -706,6 +727,6 @@ if __name__=='__main__':
         threading.Thread(target=go,daemon=True).start()
     try:signal.signal(signal.SIGTERM,bye)
     except(ValueError,OSError):pass
-    print('Bomaly: records in %s, %d buildings, port %d.%s'%(DATA,len(ENG),PORT,'' if public_url() else ' Set the address under More, so links in messages use it.'),flush=True)
+    print('Bomaly: records in %s, %d buildings, port %d.%s'%(DATA,len(ENG),PORT,'' if public_url() else ' Set the address under Settings, so links in messages use it.'),flush=True)
     class Srv(ThreadingHTTPServer):daemon_threads=True;request_queue_size=64
     Srv((HOST,PORT),B).serve_forever()
