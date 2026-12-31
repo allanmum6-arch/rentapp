@@ -35,7 +35,7 @@ def claim_port():
     raise SystemExit('Port %d is still busy. Restart the phone, then start Bomaly again.'%PORT)
 if __name__=='__main__':claim_port()   # before the records are read
 from core import *
-import views as V,pay as P,link as K
+import views as V,pay as P,link as K,website as W
 from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs,quote,unquote,urlsplit
 DAY=86400;FAIL={};FL=threading.RLock();FLASH={};MISSED=collections.deque(maxlen=40);TURN=collections.defaultdict(threading.Lock)
@@ -153,6 +153,8 @@ class B(BASE['H']):
     # ---- reading ----
     def read_(s):
         p=urlsplit(s.path).path
+        if p in W.FILES:return s.send(BASE['Path'](ROOT+p),type=W.FILES[p],hdr={'Cache-Control':'public, max-age=31536000, immutable'})
+        if p=='/about' or p=='/' and W.mine(s.headers.get('Host')):return s.send(W.page(HERE.url,p,'sent' in s.query()))
         if p in STATIC:return s.send(BASE['Path'](ROOT+p),type=STATIC[p],hdr={'Cache-Control':'public, max-age=31536000, immutable' if p!='/icon-192.png' else 'public, max-age=86400'})
         m=re.fullmatch(r'(?:/login)?/+p/([\w-]{20,30})(?:/s/(\w+))?/?',p)   # a pay link: no login, one house
         if m:
@@ -195,7 +197,8 @@ class B(BASE['H']):
         f=getattr(s,'get_'+r);f(u,p,q)
     def get_admin(s,u,p,q):
         if p=='/':return s.send(V.admin_home(u,s.flash()))
-        if p=='/client/new':return s.send(V.client_new(u,s.flash()))
+        if p=='/client/new':
+            e=one('select * from enquiries where id=?',q.get('e',''));return s.send(V.client_new(u,s.flash(),{'kind':e['kind'],'name':e['name'],'person':e['name'],'phone':e['phone']} if e else {}))
         if p=='/payments':return s.send(V.admin_payments(u,s.flash()))
         if p=='/price':return s.send(V.admin_price(u,s.flash()))
         if p=='/log':return s.send(V.admin_log(u,s.flash(),list(MISSED)))
@@ -269,6 +272,11 @@ class B(BASE['H']):
         if m and s.command=='POST':return s.link_write(m[1],m[2])
         m=re.fullmatch(r'/g/([\w-]{10,20})',p)
         if m and s.command=='POST':return s.gate_write(m[1])
+        if p=='/about' or p=='/' and W.mine(s.headers.get('Host')):   # somebody asks for an account
+            if s.command!='POST':return s.none()
+            f={k:v[0].strip() for k,v in parse_qs(s.body(5000).decode('utf-8','replace')).items()};L=[('w'+s.ip(),5),('wall',60)]
+            if not s.tries(L):return s.send(W.page(HERE.url,p,err='Too many tries. Wait 15 minutes and send it again.',f=f),429)
+            e=W.take(f);return s.send(W.page(HERE.url,p,err=e,f=f),400) if e else s.go(p+'?sent=1#ask')
         if p=='/login':return s.login()
         S=s.session()
         if not S:s.body();return s.js({'error':'Please log in again'},401) if p.startswith('/t/') or '/api/' in p else s.go('/')
@@ -453,12 +461,19 @@ class B(BASE['H']):
             if s.twice('select 1 from clients where name=? and phone=?',f['name'][:80],'0'+ph[3:]):return s.say('That client was just added. Open them and tap New password to get a login to send.','/',True)
             cid,uid=new_id(),new_id();pw=temp_password();ph='0'+ph[3:]
             with tx():run('insert into clients values(?,?,?,?,?,?,?)',cid,f['name'][:80],f['kind'],ph,'active',f['fm'],now().isoformat());run("insert into users(id,client,role,name,phone,created) values(?,?,'holder',?,?,?)",uid,cid,f['person'][:80],ph,now().isoformat())
-            set_secret(uid,pw,1);note(u,'Added the client '+f['name'][:80],cid)
+            run('delete from enquiries where phone=?',ph);set_secret(uid,pw,1);note(u,'Added the client '+f['name'][:80],cid)
             return s.send(V.client_page(u,one('select * from clients where id=?',cid),('The account is ready. Send them their login.',False),V.secret_card(f['person'],ph,pw,'Password','')))
         if p=='/address':
             t=f.get('address','');a=clean_url(t) if t else ''
             if t and not(a and re.fullmatch(r'https?://[a-z0-9][a-z0-9.\-]*\.[a-z0-9\-]+(:\d+)?',a) and (a.startswith('https://') or on_lan(a))):return s.say('Type it like https://bomaly.example.co.ke','/more',True)
             set_setting('address',a);note(u,'Set the address to '+(a or 'none'));return s.say('Saved. New links and messages use '+a+'.' if a else 'Cleared.','/more')
+        if p=='/enquiry/remove':run('delete from enquiries where id=?',f.get('id',''));return s.say('Removed.','/')
+        if p=='/website':
+            t=f.get('site','');a=clean_url(t) if t else '';n=f.get('wa','')
+            if t and not re.fullmatch(r'https://[a-z0-9][a-z0-9.\-]*\.[a-z0-9\-]+',a):return s.say('Type the website like https://getbomaly.example.co.ke','/more',True)
+            if a and a==public_url():return s.say('That is where people log in. The website needs an address of its own, or leave the box empty.','/more',True)
+            if n and not msisdn(n):return s.say('Check the WhatsApp number.','/more',True)
+            set_setting('site_address',a);set_setting('site_wa',n[:20]);note(u,'Changed the website');return s.say('Saved.','/more')
         if p=='/price':
             a,b,d=(plain(f.get(k)) for k in('a','b','due'))
             if None in(a,b,d) or not(0<=a<=100000 and 0<=b<=100000 and 1<=d<=28) or a!=int(a) or b!=int(b) or d!=int(d):return s.say('Check the numbers.','/price',True)

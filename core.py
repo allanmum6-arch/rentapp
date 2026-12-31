@@ -90,6 +90,7 @@ create table if not exists settle(id integer primary key,client text not null re
 create table if not exists asks(id text primary key,building text not null references buildings(id),what text not null,amount integer not null,status text not null check(status in('holder','owner','approved','declined','paid')),by text,note text default '',created text,answered text);
 create table if not exists codes(id text primary key,building text not null references buildings(id),tenant text not null,code text not null,amount integer not null,date text not null,status text not null check(status in('wait','ok','no')),by text,created text);
 create table if not exists log(id integer primary key,at text,client text,user text,what text);
+create table if not exists enquiries(id text primary key,name text not null,phone text not null,kind text,houses integer,place text,created text);
 create table if not exists settings(k text primary key,v text);""")
 if 'code' not in [r[1] for r in CON.execute('pragma table_info(buildings)')]:CON.execute("alter table buildings add column code text default ''")
 def rows(sql,*a):

@@ -21,7 +21,7 @@ class Srv:
     def __init__(s,port,env={},now='2026-12-10T10:00:00'):
         s.b='/tmp/bmtest/%d'%port;shutil.rmtree(s.b,ignore_errors=True);os.makedirs(s.b+'/app');s.port=port
         for f in os.listdir(SRC):
-            if f.endswith(('.py','.html','.png','.js','.woff2','.css')) and not f.startswith('test'):shutil.copy(SRC+'/'+f,s.b+'/app/')
+            if f.endswith(('.py','.html','.png','.js','.woff2','.css','.webp')) and not f.startswith('test'):shutil.copy(SRC+'/'+f,s.b+'/app/')
         s.now(now);s.env={**os.environ,'PORT':str(port),'BOMALY_DATA':s.b+'/data','BOMALY_NOW':s.b+'/now','BOMALY_ADMIN_PHONE':'0700 000 001','BOMALY_ADMIN_PASSWORD':'admin-pass-2026','BOMALY_ADMIN_NAME':'Allan',**env};s.up()
     def now(s,x):open(s.b+'/now','w').write(x)
     def up(s):

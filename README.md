@@ -65,3 +65,7 @@ Rent app: *Settings*, *Backup*, download. Bomaly: add the building, open it, *Se
 `python3 test_bomaly.py` (separation of clients, money, bills, logins), `python3 test_pay.py` (payments against a pretend Safaricom), `python3 test_link.py` (pay links and the gate) and `python3 test_ui.py` (needs Playwright and Chrome).
 
 Before a release also run `test_audit.py` (every login on every page and form, odd input, double taps), `test_figures.py` (the same figures on every page, across New Year), `test_day.py` (a landlord from nothing to a full month, by tapping only) and `test_screens.py` (every screen, small phone to laptop, light and dark).
+
+## The website
+
+`website.py` is the public website: what Bomaly does, a price calculator that follows the price in Settings, and a form to ask for an account. It is at `/about`. To give it an address of its own, add a public hostname in Cloudflare for the same service, and type it in under *Settings*, *Website* (admin). People who ask for an account show under *Clients*. `python3 test_site.py` checks it.
