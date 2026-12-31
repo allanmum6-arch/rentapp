@@ -47,6 +47,9 @@ try:
     h=req('GET','/');ok('no made-up details are shown','[' not in re.sub('<[^>]+>','',h.t) and 'Call ' not in h.t);ok('not for Google before the addresses are set','noindex' in h.t and 'Disallow: /\n' in req('GET','/robots.txt').t)
     ok('protective headers',"default-src 'none'" in h.h['Content-Security-Policy'] and h.h['X-Frame-Options']=='DENY' and 'Python' not in str(h.h));ok('no scripts or styles in the page',not re.search(r'<script(?! src)|\sstyle=|\son\w+=',h.t))
     ok('HEAD sends no body',req('HEAD','/').raw==b'')
+    # ---- the ready pictures
+    J=lambda:json.load(open(D+'/content.json'));d=J();ok('ready pictures are in the empty boxes, each kept once',all(d[k]['door'] for k in('health','software','iot','solar')) and d['iot']['hero']==d['iot']['door'] and d['medmaint']['hero'] and d['look']['share'] and len(os.listdir(D+'/media'))==6)
+    ok('and on the pages',req('GET','/').t.count('<img src="/media/')==4 and '<img src="/media/'+d['medmaint']['hero'] in req('GET','/software/medmaint').t and '/media/'+d['look']['share'] in req('GET','/solar').t and req('GET','/media/'+d['solar']['hero']).h['Content-Type']=='image/jpeg')
     # ---- enquiries
     q={'site':'solar','name':'Wanjiru <b>','phone':'0712 000 111','topic':'A farm','more':'=1+1\n<script>x</script>'}
     r=req('POST','/enquiry',q);ok('enquiry is taken',r.s==303 and r.loc=='/solar?sent=A%20farm#contact');ok('says so','We have your number' in req('GET','/solar?sent=A%20farm').t);req('POST','/enquiry',q)
@@ -74,6 +77,8 @@ try:
     ok('nothing typed becomes code',not re.search(r'<script(?! src="/(site|admin)\.js)|<img src=x|onerror=(?!alert\(1\)&gt;)',t) and '&lt;script&gt;' in t)
     ok('list boxes that do not match are refused',req('POST','/admin/edit/jobs',fields('jobs',ck)+[('jobs:title','x')],ck=ck).loc.endswith('/jobs') and 'did not arrive' in flash(ck));ok('at most 60 in a list',save('jobs',ck,add=[(f'jobs:{f}',v) for i in range(61) for f,v in(('title','t%d'%i),('place',''),('detail',''),('photo',''),('site','iot'),('front','no'))]).s==400)
     r=save('logo',ck,{'look.color':'#ffff00'});ok('a colour that hides the words is refused',r.s==400 and 'too light' in r.t);save('logo',ck,{'look.color':'#0b5d3b'});ok('new colour is used','#0b5d3b' in req('GET','/look.css').t)
+    # ---- a picture taken off stays off
+    save('iot',ck,{'iot.hero':''});ok('taken off, the example messages come back','class="msgs"' in req('GET','/iot').t)
     # ---- hiding a part
     save('solar',ck,drop=('solar.on',));ok('a hidden solution is gone everywhere',req('GET','/solar').s==404 and 'href="/solar' not in req('GET','/').t+req('GET','/health').t);save('solar',ck,add=[('solar.on','yes')]);ok('and back',req('GET','/solar').s==200)
     save('documents',ck,{'docs.terms':'First.\n\nSecond <i>.'});ok('terms get a page and a link','<p>Second &lt;i&gt;.</p>' in req('GET','/terms').t and 'href="/terms"' in req('GET','/').t)
@@ -118,7 +123,7 @@ try:
     ok('odd request gets one answer',b.count(b'HTTP/1.1')==1 and b' 400 ' in b);ok('odd addresses do no harm',all(req('GET',u).s in(200,400,404) for u in('/%00','/%ff%fe','//evil.example/','/?topic=%00%ff','/media/%2e%2e%2f','/health?sent=<b>'))and '<b>' not in req('GET','/health?sent=%3Cb%3E').t.split('<main')[1].split('Medsuite')[0][:0]+'' and '?text=' in req('GET','/health?sent=%3Cb%3E').t)
     # ---- password, restart, a second copy
     ck2=login(ip='41.3.3.3');r=req('POST','/admin/password',{'csrf':c,'old':PW,'new':'another-password-1','again':'another-password-1'},ck=ck);new=re.search('ms=([^;]+)',r.h['Set-Cookie'])[1];ok('new password logs everybody else out',req('GET','/admin/enquiries',ck=ck2).s==303 and req('GET','/admin/enquiries',ck=new).s==200 and not login(ip='41.3.3.4') and login('another-password-1',ip='41.3.3.5'))
-    was=open(D+'/content.json').read();P.terminate();P.wait(8);P=start();ok('after a restart all is still there',open(D+'/content.json').read()==was and req('GET','/admin/enquiries',ck=new).s==200 and login('another-password-1',ip='41.4.4.4') and not login(ip='41.4.4.5'))
+    was=open(D+'/content.json').read();P.terminate();P.wait(8);P=start();ok('after a restart all is still there, and nothing taken off comes back',not json.loads(was)['iot']['hero'] and open(D+'/content.json').read()==was and req('GET','/admin/enquiries',ck=new).s==200 and login('another-password-1',ip='41.4.4.4') and not login(ip='41.4.4.5'))
     Q=start();time.sleep(.5);ok('a newer copy takes the place of the older one',P.poll() is not None and Q.poll() is None and req('GET','/').s==200);P=Q
     P.terminate();P.wait(8);P=start('changed-in-homedroid');ok('a password changed in Homedroid counts',login('changed-in-homedroid',ip='41.5.5.5') and not login('another-password-1',ip='41.5.5.6'))
     P.kill();P.wait();open(D+'/content.json','w').write('{"general":');P=start(None);ok('a damaged file does not lose the website',req('GET','/').s==200 and json.loads(was)['general']['phone'][:4] in req('GET','/').t and any('damaged' in x for x in os.listdir(D)))

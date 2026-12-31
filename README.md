@@ -31,6 +31,10 @@ The website of Medsuite Systems Ltd: a front page where a visitor chooses a solu
 
 Anything left empty is not shown to visitors.
 
+## Pictures
+
+`pictures/` holds six pictures made with AI. The first time this version starts, they go into the picture boxes that are still empty; a picture that is already there is never replaced. From then on they are changed in the admin section like any other. Use them as general pictures only, never as finished jobs or as equipment for sale.
+
 ## Web addresses
 
 Until addresses are set, everything works on one address (`/health`, `/software`, `/iot`, `/solar`) and Google is asked not to list it. To go live: add a public hostname for each address to the Cloudflare tunnel, all with the service `http://localhost:8930`, then type them under *Settings*, *Web addresses*. Each one is tested before it is saved. A solution without its own address stays on the front page's address.

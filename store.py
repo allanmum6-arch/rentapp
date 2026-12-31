@@ -1,5 +1,5 @@
 """Everything the website keeps, in one folder outside the app: the words, pictures, enquiries and the admin login."""
-import os,json,re,time,threading,secrets,hashlib,hmac,zipfile,datetime,shutil
+import os,json,re,time,threading,secrets,hashlib,hmac,zipfile,datetime,copy
 import content as C
 ROOT=os.path.dirname(os.path.abspath(__file__));DATA=os.path.abspath(os.path.expanduser(os.environ.get('MEDSUITE_DATA') or ROOT+'/data'))
 MEDIA=DATA+'/media';HIST=DATA+'/history';LOCK=threading.RLock();EAT=datetime.timezone(datetime.timedelta(hours=3))
@@ -57,6 +57,20 @@ def add_file(b,want):
     k=kind(b)
     if not k or (k=='pdf')!=(want=='pdf'):return None
     n=secrets.token_hex(10)+'.'+k;write(MEDIA+'/'+n,b);return n
+READY=(('health','door','health'),('health','hero','health'),('software','door','software'),('iot','door','iot'),('iot','hero','iot'),('solar','door','solar'),('solar','hero','solar'),('medmaint','hero','medmaint'),('look','share','share'))
+def ready_pictures():
+    """Once: the pictures that come with the website go into the boxes that are still empty. After that they are like any other
+    picture, so one that is taken off stays off, and Undo changes can take them all out again."""
+    if ADMIN.get('pictures'):return 0
+    with LOCK:
+        d=copy.deepcopy(DOC);got={};n=0
+        for part,box,name in READY:
+            p=ROOT+'/pictures/'+name+'.jpg'
+            if d[part][box] or not os.path.isfile(p):continue
+            if name not in got:got[name]=add_file(open(p,'rb').read(),'img')
+            if got[name]:d[part][box]=got[name];n+=1
+        if n:keep(d,'the ready pictures went in')
+        ADMIN['pictures']=1;save('admin.json',ADMIN);return n
 def tidy():
     """Files that nothing uses any more, not even an older version, go after two days."""
     with LOCK:

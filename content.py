@@ -66,7 +66,7 @@ ON=lambda k,l,h='':('tick',k,l,h,0)
 L=lambda k,l,one,fields,h='':('list',k,l,h,(one,fields))
 ROW=[T('name','Name'),A('text','Text','',400)]
 def basics(s,hero='Picture beside the headline'):
-    return [H('Top of the page'),T(s+'.name','Name of this solution','Shown in the menus and on the front page.',40),T(s+'.short','One line for the front page','',140),I(s+'.door','Picture on the front page','Leave empty to keep the line drawing.'),T(s+'.headline','Headline','',90),A(s+'.intro','Text under the headline','',300)]+([I(s+'.hero',hero,'Leave empty to keep the drawing.')] if hero else [])
+    return [H('Top of the page'),T(s+'.name','Name of this solution','Shown in the menus and on the front page.',40),T(s+'.short','One line for the front page','',140),I(s+'.door','Picture on the front page','Leave empty to show the line drawing.'),T(s+'.headline','Headline','',90),A(s+'.intro','Text under the headline','',300)]+([I(s+'.hero',hero,'Leave empty to show the example messages.' if s=='iot' else 'Leave empty to show the drawing.')] if hero else [])
 def form(s):return [H('Enquiry form'),T(s+'.ftitle','Heading','',60),A(s+'.ftext','Text beside the form','',200),T(s+'.fq','The question','',60),L(s+'.fopts','Choices','choice',[T('name','Choice','',60)]),T(s+'.fbutton','Words on the button','',40)]
 SHOW=lambda s:ON(s+'.on','Show this solution on the website','Untick to hide it everywhere until you are ready.')
 SCREENS={

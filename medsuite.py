@@ -283,6 +283,8 @@ if __name__=='__main__':
     S.start_admin(os.environ.pop('MEDSUITE_ADMIN_PASSWORD',''))
     if not S.ADMIN.get('id'):S.ADMIN['id']=secrets.token_hex(12);S.save('admin.json',S.ADMIN)
     if not os.path.exists(S.DATA+'/content.json'):S.save('content.json',S.DOC)
+    n=S.ready_pictures()
+    if n:print('%d ready pictures are in place.'%n,flush=True)
     for n in os.listdir(S.DATA):
         if n.endswith(('.zip','.new')):os.remove(S.DATA+'/'+n)
     threading.Thread(target=chores,daemon=True).start()
