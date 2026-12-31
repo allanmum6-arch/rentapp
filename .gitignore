@@ -1,0 +1,4 @@
+data/
+medsuite-data/
+__pycache__/
+*.pyc
